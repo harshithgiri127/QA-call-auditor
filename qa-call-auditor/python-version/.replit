@@ -1,0 +1,14 @@
+modules = ["python-3.11"]
+run = "pip install -q -r requirements.txt && python main.py"
+
+[nix]
+channel = "stable-24_05"
+
+[[ports]]
+localPort = 8000
+externalPort = 80
+
+[deployment]
+deploymentTarget = "vm"
+build = ["pip", "install", "-r", "requirements.txt"]
+run = ["python", "main.py"]

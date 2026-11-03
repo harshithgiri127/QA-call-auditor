@@ -1,0 +1,12 @@
+POST DELIVERY - WRONG PRODUCT RECEIVED (v1.0)
+1. Greet: "Namaskar, Snapdeal se <name> baat kar rahe hain". Confirm you are speaking to the registered customer.
+2. Verify the order: confirm order ID / suborder, product name and registered mobile number before sharing any details.
+3. Probe: ask what product was received vs what was ordered. Ask if the package seal was intact.
+4. Apologise for the inconvenience.
+5. Return/Replacement: explain the customer must share images of the product, packaging, invoice, filled form and an ID proof by replying to the email sent from Snapdeal.
+6. Confirm the customer's registered email ID and tell them to check spam if the mail is not received.
+7. TAT: refund is processed within 5-7 working days after documents are verified; replacement ships within 7 working days.
+8. Payment mode: for prepaid orders refund goes to the source account; for COD orders ask for refund preference (bank / Snapdeal credit).
+9. Raise the ticket with disposition "Post Delivery > Wrong Product > Documents Pending".
+10. Summarise and offer further assistance. Close with the standard closing: "Snapdeal ko call karne ke liye dhanyavaad".
+Do not promise instant refunds. Do not share personal details of the seller.

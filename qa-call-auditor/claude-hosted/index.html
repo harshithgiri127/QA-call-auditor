@@ -1,0 +1,1236 @@
+<title>QA Call Auditor</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout: fixed left nav + working canvas; audit view = header card over 3 columns (transcript | findings | insights) */
+:root{
+  --bg:#f3f5f9; --surface:#ffffff; --surface-2:#f7f9fc; --line:#e2e7ef; --line-2:#edf0f5;
+  --fg:#0f172a; --fg-2:#334155; --muted:#64748b; --muted-2:#94a3b8;
+  --accent:#2457e6; --accent-hover:#1c47c4; --accent-fg:#ffffff; --accent-soft:#ebf0ff; --accent-line:#cfdbff;
+  --score:#c2410c; --ok:#15803d; --ok-soft:#e8f7ee; --ok-line:#bfe9cf;
+  --warn:#b45309; --warn-soft:#fff5e3; --warn-line:#fde2a8; --bad:#c81e1e; --bad-soft:#fdeeee; --bad-line:#f8cccc;
+  --flash:#fff6cf; --shadow:0 1px 2px rgba(15,23,42,.05),0 1px 3px rgba(15,23,42,.06); --overlay:rgba(15,23,42,.45);
+  --font:"Inter","Noto Sans Devanagari",system-ui,"Segoe UI",Arial,sans-serif;
+  --r:12px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0c111c; --surface:#141a28; --surface-2:#192132; --line:#263047; --line-2:#1f283b;
+  --fg:#e7ebf3; --fg-2:#c4cbd9; --muted:#8b96ab; --muted-2:#66728a;
+  --accent:#6f8fff; --accent-hover:#87a2ff; --accent-fg:#0b1020; --accent-soft:#1a2547; --accent-line:#2d3f78;
+  --score:#fb923c; --ok:#4ade80; --ok-soft:#10291b; --ok-line:#1e4d33;
+  --warn:#fbbf24; --warn-soft:#2e230b; --warn-line:#5a4413; --bad:#f87171; --bad-soft:#341616; --bad-line:#5f2626;
+  --flash:#3a3312; --shadow:0 1px 2px rgba(0,0,0,.3); --overlay:rgba(0,0,0,.6); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0c111c; --surface:#141a28; --surface-2:#192132; --line:#263047; --line-2:#1f283b;
+  --fg:#e7ebf3; --fg-2:#c4cbd9; --muted:#8b96ab; --muted-2:#66728a;
+  --accent:#6f8fff; --accent-hover:#87a2ff; --accent-fg:#0b1020; --accent-soft:#1a2547; --accent-line:#2d3f78;
+  --score:#fb923c; --ok:#4ade80; --ok-soft:#10291b; --ok-line:#1e4d33;
+  --warn:#fbbf24; --warn-soft:#2e230b; --warn-line:#5a4413; --bad:#f87171; --bad-soft:#341616; --bad-line:#5f2626;
+  --flash:#3a3312; --shadow:0 1px 2px rgba(0,0,0,.3); --overlay:rgba(0,0,0,.6); color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--fg);font-family:var(--font);font-size:14px;-webkit-font-smoothing:antialiased}
+a{color:var(--accent);text-decoration:none}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.app{display:flex;min-height:100vh}
+.side{width:228px;flex:none;background:var(--surface);border-right:1px solid var(--line);padding-block:16px;padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:12px;position:sticky;top:0;height:100vh;overflow:auto}
+.brand{display:flex;gap:10px;align-items:center;padding:4px 8px 18px}
+.logo{width:34px;height:34px;border-radius:8px;background:var(--accent);color:var(--accent-fg);font-weight:700;display:grid;place-items:center;font-size:13px;flex:none}
+.brand b{display:block;font-size:15px}.brand span{font-size:12px;color:var(--muted)}
+.nav a{display:flex;align-items:center;gap:11px;padding:8px 10px;border-radius:8px;color:var(--fg-2);font-weight:500;font-size:13.5px;margin-bottom:2px}
+.nav a:hover{background:var(--surface-2)}
+.nav a.on{background:var(--accent-soft);color:var(--accent)}
+.nav svg{width:17px;height:17px;flex:none}
+.nav .badge{margin-left:auto;background:var(--accent);color:var(--accent-fg);border-radius:10px;font-size:11px;padding:0 7px;line-height:18px}
+.main{flex:1;min-width:0;padding-block:22px 48px;padding-left:max(16px,24px);padding-right:max(16px,env(safe-area-inset-right,0px),24px)}
+.head{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:18px}
+.head h1{font-size:21px;margin:0 0 3px;text-wrap:balance}.head p{margin:0;color:var(--muted)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);min-width:0}
+.pad{padding:18px 20px}
+.card h3{font-size:14.5px;margin:0 0 3px}.sub{font-size:12px;color:var(--muted)}
+.grid{display:grid;gap:16px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.g4{grid-template-columns:repeat(4,minmax(0,1fr))}.g6{grid-template-columns:repeat(6,minmax(0,1fr))}
+.mt{margin-top:16px}.mt8{margin-top:8px}.mb{margin-bottom:16px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.sp{flex:1}
+.muted{color:var(--muted)}.small{font-size:12px}
+.btn{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:8px 14px;font-weight:600;font-size:13px;cursor:pointer;white-space:nowrap;color:var(--fg)}
+.btn:hover{background:var(--surface-2)}.btn svg{width:16px;height:16px}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}.btn.pri:hover{background:var(--accent-hover)}
+.btn.danger{color:var(--bad)}.btn.ghost{border-color:transparent;background:transparent}
+.btn.sm{padding:5px 10px;font-size:12px}.btn:disabled{opacity:.5;cursor:not-allowed}
+label.f{display:block;font-size:12px;font-weight:600;color:var(--fg-2);margin-bottom:5px}
+.in{width:100%;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--surface);color:var(--fg);outline:none}
+.in:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+textarea.in{resize:vertical;min-height:90px;line-height:1.5}
+.filters{display:flex;gap:10px;flex-wrap:wrap}.filters .in{width:auto;min-width:150px}
+.chip{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:600;padding:2px 9px;border-radius:20px;border:1px solid var(--line);background:var(--surface-2);color:var(--fg-2);white-space:nowrap}
+.chip.blue{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent)}
+.chip.ok{background:var(--ok-soft);border-color:var(--ok-line);color:var(--ok)}
+.chip.warn{background:var(--warn-soft);border-color:var(--warn-line);color:var(--warn)}
+.chip.bad{background:var(--bad-soft);border-color:var(--bad-line);color:var(--bad)}
+.chip.gray{color:var(--muted)}
+.chip.spin::before{content:"";width:9px;height:9px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.chip.spin::before{animation:none}}
+.kpi{padding:16px 18px}.kpi .l{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:600}
+.kpi .v{font-size:26px;font-weight:700;margin-top:6px;font-variant-numeric:tabular-nums}.kpi .s{font-size:12px;color:var(--muted);margin-top:2px}
+.tw{overflow-x:auto}
+table.t{width:100%;border-collapse:collapse;font-size:13px}
+.t th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:600;padding:10px 12px;border-bottom:1px solid var(--line);background:var(--surface-2);white-space:nowrap}
+.t td{padding:10px 12px;border-bottom:1px solid var(--line-2);vertical-align:middle;font-variant-numeric:tabular-nums}
+.t tr.go{cursor:pointer}.t tr.go:hover td{background:var(--surface-2)}
+.score{font-weight:700;color:var(--score)}.score.good{color:var(--ok)}.score.bad{color:var(--bad)}
+.bar-row{display:grid;grid-template-columns:minmax(110px,1.4fr) 2fr 52px;gap:10px;align-items:center;padding:6px 0;font-size:13px}
+.bar{height:8px;background:var(--line-2);border-radius:6px;overflow:hidden}.bar>i{display:block;height:100%;background:var(--accent);border-radius:6px}
+.bar.red>i{background:var(--bad)}.bar.amber>i{background:var(--warn)}.bar.green>i{background:var(--ok)}
+.ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+/* audit */
+.ah{padding:18px 20px}.ah h2{font-size:19px;margin:0;font-variant-numeric:tabular-nums}
+.meta{color:var(--muted);font-size:12.5px;margin-top:4px}
+.scores{display:flex;gap:22px}.scores .l{font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:600;text-align:center}
+.scores .v{font-size:23px;font-weight:700;color:var(--score);text-align:center;margin-top:2px;font-variant-numeric:tabular-nums}
+.summary{background:var(--surface-2);border:1px solid var(--line-2);border-radius:10px;padding:12px 14px;margin-top:14px;line-height:1.6;color:var(--fg-2)}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(240px,.72fr);gap:16px;margin-top:16px;align-items:start}
+.col{height:calc(100vh - 300px);min-height:440px;display:flex;flex-direction:column}
+.colh{padding:14px 18px;border-bottom:1px solid var(--line-2)}.colb{overflow:auto;flex:1;padding:12px 18px;min-height:0}
+.turn{padding:9px 6px;border-radius:8px;margin-bottom:4px;scroll-margin:60px}.turn.flash{background:var(--flash)}
+.who{font-size:11px;font-weight:700;letter-spacing:.04em}.who.adv{color:var(--accent)}.who.cus{color:var(--muted)}
+.who .t{font-weight:500;color:var(--muted-2);margin-left:6px}
+.tx{margin-top:3px;line-height:1.65;font-size:13.5px}
+.sec{margin-bottom:10px}.sech{display:flex;align-items:center;gap:8px;padding:8px 2px;cursor:pointer;font-weight:600;background:none;border:0;width:100%;text-align:left}
+.sech .tot{margin-left:auto;font-size:12px;color:var(--muted);font-weight:500;font-variant-numeric:tabular-nums}
+.sech svg{width:15px;height:15px;transition:transform .15s}.sec.closed .sech svg{transform:rotate(-90deg)}.sec.closed .secb{display:none}
+.prm{border:1px solid var(--line);border-radius:10px;margin:7px 0;background:var(--surface)}
+.prmh{display:flex;align-items:center;gap:9px;padding:10px 12px;cursor:pointer;width:100%;background:none;border:0;text-align:left}
+.prmh .nm{flex:1;min-width:0;font-size:13px}.prmh .pt{font-size:12px;color:var(--muted);min-width:36px;text-align:right;font-variant-numeric:tabular-nums}
+.dot{width:16px;height:16px;border-radius:50%;flex:none;display:grid;place-items:center;border:1.5px solid var(--muted-2)}
+.dot.met{border-color:var(--ok);background:var(--ok)}.dot.met::after{content:"";width:6px;height:3px;border:2px solid var(--surface);border-top:0;border-right:0;transform:rotate(-45deg) translate(1px,-1px)}
+.dot.partial{border-color:var(--warn);background:linear-gradient(90deg,var(--warn) 50%,transparent 50%)}
+.dot.not_met{border-color:var(--bad);background:var(--bad)}.dot.not_met::after{content:"";width:8px;height:2px;background:var(--surface)}
+.prmb{padding:0 12px 12px 37px;font-size:12.5px;line-height:1.55;color:var(--fg-2);display:none}.prm.open .prmb{display:block}
+.prm .ev{color:var(--muted);font-style:italic;margin-top:6px}.prm .ref{color:var(--muted);margin-top:6px;font-size:11.5px}
+.prm.changed{border-color:var(--accent-line);background:var(--accent-soft)}
+.ovr{display:grid;grid-template-columns:120px 76px minmax(0,1fr);gap:8px;margin-top:10px}
+.fat{font-size:10px;font-weight:700;color:var(--bad);background:var(--bad-soft);border-radius:4px;padding:1px 5px;margin-left:6px}
+.ins h5{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:16px 0 5px}.ins>h5:first-child{margin-top:2px}
+.ins p,.ins li{margin:0;line-height:1.55;font-size:13px}.ins ul{margin:0;padding-left:17px}
+.ins .gap h5{color:var(--warn)}.ins .gap li{color:var(--warn)}.ins .good h5{color:var(--ok)}
+.chk{display:flex;gap:8px;align-items:flex-start;padding:6px 0;font-size:12.5px;line-height:1.45;border-bottom:1px dashed var(--line-2)}
+.chk .ic{flex:none;width:16px;font-weight:700}.chk.followed .ic{color:var(--ok)}.chk.not_followed .ic{color:var(--bad)}.chk.na .ic{color:var(--muted-2)}
+.drop{border:2px dashed var(--line);border-radius:12px;padding:22px;text-align:center;background:var(--surface-2);cursor:pointer;transition:.15s;display:block;width:100%}
+.drop:hover,.drop.over{border-color:var(--accent);background:var(--accent-soft)}.drop svg{width:28px;height:28px;color:var(--accent)}
+.drop b{display:block;margin-top:6px}
+.empty{padding:40px 20px;text-align:center;color:var(--muted)}.empty svg{width:34px;height:34px;color:var(--muted-2)}
+.note{border:1px solid var(--warn-line);background:var(--warn-soft);color:var(--warn);border-radius:10px;padding:11px 14px;font-size:13px;line-height:1.5}
+.note.blue{border-color:var(--accent-line);background:var(--accent-soft);color:var(--fg-2)}
+.note.red{border-color:var(--bad-line);background:var(--bad-soft);color:var(--bad)}
+.err{color:var(--bad);font-size:12px}
+.toasts{position:fixed;bottom:calc(20px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);z-index:60;display:flex;flex-direction:column;gap:8px;align-items:center}
+.toast{background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:9px;font-size:13px;box-shadow:0 8px 24px rgba(0,0,0,.2)}
+.toast.bad{background:var(--bad);color:#fff}
+.modal{position:fixed;inset:0;background:var(--overlay);z-index:50;display:grid;place-items:center;padding:20px}
+.mcard{background:var(--surface);border-radius:14px;width:min(560px,100%);max-height:90vh;overflow:auto;padding:22px;box-shadow:0 20px 50px rgba(0,0,0,.3)}
+.mcard.wide{width:min(920px,100%)}.mcard h3{margin:0 0 14px}
+.sct .in{padding:6px 8px;font-size:12.5px}.sct td{padding:6px}
+.pre{white-space:pre-wrap;font-size:12.5px;line-height:1.55;background:var(--surface-2);border:1px solid var(--line-2);border-radius:8px;padding:12px;max-height:240px;overflow:auto}
+.steps{display:grid;gap:10px;counter-reset:s}.step{display:flex;gap:12px;align-items:flex-start}
+.step .n{width:24px;height:24px;border-radius:50%;background:var(--accent-soft);color:var(--accent);font-weight:700;font-size:12px;display:grid;place-items:center;flex:none}
+.trend svg{width:100%;height:190px;display:block}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--muted)}.legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:middle}
+.live{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+@media (max-width:1150px){.cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.cols>.card:last-child{grid-column:1/-1}.col{height:auto;max-height:640px}.g6,.g4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:820px){
+  .app{flex-direction:column}.side{width:100%;height:auto;position:static;border-right:0;border-bottom:1px solid var(--line);padding:10px max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px))}
+  .nav{display:flex;overflow-x:auto;gap:2px}.nav a{white-space:nowrap}.brand{padding-bottom:8px}
+  .main{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+  .cols,.g2,.g3{grid-template-columns:minmax(0,1fr)}.scores{gap:14px}.ovr{grid-template-columns:1fr 70px}.ovr .in:last-child{grid-column:1/-1}
+}
+</style>
+
+<div class="app">
+  <aside class="side">
+    <div class="brand"><div class="logo">QA</div><div><b id="brandName">E-Commerce AI</b><span>QA Auditor</span></div></div>
+    <nav class="nav" id="nav"></nav>
+  </aside>
+  <main class="main" id="main"><div class="empty">Loading…</div></main>
+</div>
+<div class="toasts" id="toasts"></div>
+<div class="modal" id="modal" hidden><div class="mcard" id="mcard"></div></div>
+
+<script>
+/* ===================== helpers ===================== */
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const nowStr = () => { const d = new Date(), p = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+const fmtT = (s) => { s = Math.floor(s || 0); return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
+const num = (v, d = 1) => (v === null || v === undefined || Number.isNaN(v) ? "–" : String(+(+v).toFixed(d)));
+const avg = (xs) => { xs = xs.filter((x) => x !== null && x !== undefined && !Number.isNaN(x)); return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null; };
+const groupBy = (xs, f) => xs.reduce((a, x) => { const k = typeof f === "function" ? f(x) : x[f]; (a[k] = a[k] || []).push(x); return a; }, {});
+const count = (xs) => Object.entries(xs.reduce((a, x) => ((a[x] = (a[x] || 0) + 1), a), {})).sort((a, b) => b[1] - a[1]);
+function toast(msg, bad = false) { const t = document.createElement("div"); t.className = "toast" + (bad ? " bad" : ""); t.textContent = msg; $("#toasts").appendChild(t); setTimeout(() => t.remove(), bad ? 6500 : 3000); }
+function modal(html, wide = false) { $("#mcard").className = "mcard" + (wide ? " wide" : ""); $("#mcard").innerHTML = html; $("#modal").hidden = false; }
+function closeModal() { $("#modal").hidden = true; }
+$("#modal").addEventListener("click", (e) => { if (e.target.id === "modal" || e.target.closest("[data-close]")) closeModal(); });
+function ask(message, okLabel = "Confirm", danger = false) {
+  return new Promise((res) => {
+    modal(`<h3>${esc(message)}</h3><div class="row mt"><div class="sp"></div><button class="btn" id="askNo">Cancel</button><button class="btn ${danger ? "danger" : "pri"}" id="askYes">${esc(okLabel)}</button></div>`);
+    $("#askNo").onclick = () => { closeModal(); res(false); };
+    $("#askYes").onclick = () => { closeModal(); res(true); };
+  });
+}
+async function copyText(text, btn) {
+  try { await navigator.clipboard.writeText(text); toast("Copied"); }
+  catch { const ta = btn?.closest(".card,.mcard")?.querySelector("textarea[data-copysrc]"); if (ta) { ta.hidden = false; ta.select(); } toast("Select the text and press Ctrl+C", true); }
+}
+function loadScript(src) { return new Promise((res, rej) => { if ($$(`script[src="${src}"]`).length) return res(); const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => rej(new Error("Could not load " + src)); document.head.appendChild(s); }); }
+const LIB = {
+  xlsx: "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js",
+  mammoth: "https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js",
+  pdf: "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
+  pdfw: "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js",
+};
+
+/* ===================== icons ===================== */
+const I = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ic = {
+  dashboard: I('<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>'),
+  calls: I('<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/>'),
+  audits: I('<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>'),
+  advisors: I('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>'),
+  sop: I('<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5v15z"/><path d="M8 7h8M8 11h6"/>'),
+  scorecard: I('<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>'),
+  rca: I('<circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/>'),
+  coaching: I('<path d="M22 10 12 5 2 10l10 5 10-5z"/><path d="M6 12v5c3 2 9 2 12 0v-5"/>'),
+  reports: I('<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>'),
+  calibration: I('<path d="M12 2v4M12 18v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M2 12h4M18 12h4M4.9 19.1l2.8-2.8M16.3 7.7l2.8-2.8"/>'),
+  setup: I('<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>'),
+  upload: I('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5M12 3v12"/>'),
+  download: I('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/>'),
+  chev: I('<path d="m6 9 6 6 6-6"/>'), back: I('<path d="m15 18-6-6 6-6"/>'), plus: I('<path d="M12 5v14M5 12h14"/>'),
+  spark: I('<path d="M12 3l1.9 5.8L20 10l-5.1 3.6L16.5 20 12 16.3 7.5 20l1.6-6.4L4 10l6.1-1.2z"/>'),
+  trash: I('<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>'), swap: I('<path d="M7 16V4m0 0L3 8m4-4 4 4M17 8v12m0 0 4-4m-4 4-4-4"/>'),
+  doc: I('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>'),
+  refresh: I('<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>'), copy: I('<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>'),
+  mic: I('<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4"/>'),
+};
+const NAV = [["dashboard", "Dashboard"], ["calls", "Calls"], ["audits", "AI Audits"], ["advisors", "Advisors"], ["sop", "SOP Knowledge Base"], ["scorecard", "QA Scorecards"], ["rca", "RCA"], ["coaching", "Coaching"], ["reports", "Reports"], ["calibration", "AI Calibration"], ["setup", "Settings"]];
+
+/* ===================== state & data ===================== */
+const S = {
+  db: null, sample: null, downloads: null, user: null, ready: false, offline: false,
+  processes: [], calls: [], settings: { passMark: 85, fatalZero: true, company: "E-Commerce AI" },
+  f: {}, view: null, review: null, running: new Set(), queue: [], canWrite: true,
+};
+const passMark = () => +S.settings.passMark || 85;
+const scoreCls = (v) => (v == null ? "" : v >= passMark() ? "good" : v < 60 ? "bad" : "");
+const RES = { met: "Met", partial: "Partial", not_met: "Not Met", na: "na" };
+const RES_CHIP = { met: "ok", partial: "warn", not_met: "bad", na: "gray" };
+const pName = (id) => S.processes.find((p) => p.id === id)?.name || "—";
+const procOpts = (sel, all = true) => (all ? `<option value="">All processes</option>` : "") + S.processes.map((p) => `<option value="${p.id}" ${sel === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("");
+const audited = () => S.calls.filter((c) => ["Pending", "Reviewed", "Disputed"].includes(c.status));
+function filtered(list = audited()) {
+  const f = S.f;
+  return list.filter((c) => (!f.process || c.processId === f.process) && (!f.from || (c.callDate || "").slice(0, 10) >= f.from) && (!f.to || (c.callDate || "").slice(0, 10) <= f.to));
+}
+
+async function boot() {
+  const C = window.claude;
+  if (!C?.use) { S.offline = true; route(); return; }
+  [S.db, S.sample, S.downloads, S.user] = await Promise.all(["db", "sample", "downloads", "user"].map((n) => C.use(n).catch(() => null)));
+  if (!S.db) { S.offline = true; route(); return; }
+  try { const w = await S.user?.can?.("data.write"); if (w === false) S.canWrite = false; } catch {}
+  let gotP = false, gotC = false;
+  const timer = setTimeout(() => { if (!S.ready) { S.slow = true; route(); } }, 10000);
+  const done = () => { if (gotP && gotC && !S.ready) { S.ready = true; clearTimeout(timer); route(); } };
+  S.db.collection("processes").onSnapshot((snap) => {
+    S.processes = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+    gotP = true; done(); if (S.ready) liveRefresh("processes");
+  }, (e) => { toast("Could not load processes: " + e.message, true); gotP = true; done(); });
+  S.db.collection("calls").orderBy("createdAt", "desc").limit(1000).onSnapshot((snap) => {
+    S.calls = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    gotC = true; done(); if (S.ready) liveRefresh("calls");
+  }, (e) => { toast("Could not load calls: " + e.message, true); gotC = true; done(); });
+  S.db.doc("meta/settings").onSnapshot((d) => { if (d.exists) { S.settings = { ...S.settings, ...d.data() }; $("#brandName").textContent = S.settings.company || "E-Commerce AI"; } });
+}
+function dbErr(e) {
+  if (e?.code === "quota_exceeded") return "Storage is full. Delete old calls in AI Audits, then try again.";
+  if (e?.code === "invalid_argument" && !S.canWrite) return "You have view-only access, so changes can't be saved.";
+  return e?.message || String(e);
+}
+
+/* SOP text is stored in chunks (documents are limited to 256 KB) */
+const SOP_CHUNK = 40000;
+async function saveSop(pid, text) {
+  const old = await S.db.collection("sops").where("pid", "==", pid).get();
+  for (const d of old.docs) await S.db.doc("sops/" + d.id).delete();
+  for (let i = 0, n = 0; i < text.length; i += SOP_CHUNK, n++) await S.db.doc(`sops/${pid}-${n}`).set({ pid, n, text: text.slice(i, i + SOP_CHUNK) });
+}
+async function loadSop(pid) {
+  const snap = await S.db.collection("sops").where("pid", "==", pid).get();
+  return snap.docs.map((d) => d.data()).sort((a, b) => a.n - b.n).map((d) => d.text).join("");
+}
+
+/* ===================== router ===================== */
+function renderNav(active) {
+  const pend = audited().filter((c) => c.status === "Pending").length;
+  $("#nav").innerHTML = NAV.map(([k, l]) => `<a href="#${k}" class="${k === active ? "on" : ""}">${ic[k]}<span>${l}</span>${k === "audits" && pend ? `<span class="badge">${pend}</span>` : ""}</a>`).join("");
+}
+const PAGES = {};
+function route() {
+  const h = location.hash.slice(1) || "dashboard";
+  const m = h.match(/^([a-z]+)(?:-(.+))?$/) || ["", "dashboard"];
+  let [page, arg] = [m[1], m[2]];
+  if (!PAGES[page]) page = "dashboard";
+  S.view = { page, arg };
+  if (page !== "audit") S.review = null;
+  renderNav({ audit: "audits", process: "sop" }[page] || page);
+  if (S.offline) { $("#main").innerHTML = `<div class="note red">This tool needs to be opened inside Claude (claude.ai or the Claude app) so it can store audits and run the AI audit.</div>`; return; }
+  if (!S.ready) { $("#main").innerHTML = `<div class="empty">${S.slow ? "Still connecting to your saved data… check your connection." : "Loading your audits…"}</div>`; return; }
+  try { PAGES[page](arg); } catch (e) { console.error(e); $("#main").innerHTML = `<div class="note red">${esc(e.message)}</div>`; }
+}
+/* re-render data-driven pages when data changes, but never while someone is typing in a form */
+function liveRefresh(kind) {
+  const p = S.view?.page;
+  renderNav({ audit: "audits", process: "sop" }[p] || p);
+  if (p === "calls") return renderQueue();
+  if (p === "scorecard" || p === "setup") return;
+  if (p === "process" && kind === "calls") return;
+  if (p === "audit" && S.review?.on) return;
+  const act = document.activeElement;
+  if (act && ["INPUT", "TEXTAREA", "SELECT"].includes(act.tagName) && $("#main").contains(act)) return;
+  const y = window.scrollY; route(); window.scrollTo(0, y);
+}
+window.addEventListener("hashchange", () => { window.scrollTo(0, 0); route(); });
+
+function emptyBox(msg, action = "") { return `<div class="empty">${ic.audits}<div style="margin-top:8px">${msg}</div>${action ? `<div class="row" style="justify-content:center;margin-top:14px">${action}</div>` : ""}</div>`; }
+function kpi(l, v, s = "", cls = "") { return `<div class="card kpi"><div class="l">${l}</div><div class="v ${cls}">${v}</div><div class="s">${s}</div></div>`; }
+function bars(items, { max = 100, suffix = "%" } = {}) {
+  if (!items.length) return `<div class="empty small">No data yet</div>`;
+  const m = Math.max(max, ...items.map((i) => i.value)) || 1;
+  return items.map((i) => `<div class="bar-row"><div class="ell" title="${esc(i.label)}">${i.html || esc(i.label)}</div><div class="bar ${i.color || ""}"><i style="width:${(i.value / m) * 100}%"></i></div><div class="small num">${num(i.value)}${suffix}</div></div>`).join("");
+}
+function filterBar(extra = "") {
+  const f = S.f;
+  return `<div class="filters">${extra}<select class="in" data-f="process" aria-label="Process">${procOpts(f.process)}</select>
+    <input class="in" type="date" data-f="from" value="${f.from || ""}" aria-label="From date"><input class="in" type="date" data-f="to" value="${f.to || ""}" aria-label="To date"></div>`;
+}
+function bindFilters() { $$("[data-f]").forEach((el) => el.addEventListener("change", () => { S.f[el.dataset.f] = el.value; route(); })); }
+function statusChip(s) { const m = { Auditing: "blue spin", Queued: "gray spin", Pending: "warn", Reviewed: "ok", Failed: "bad", Disputed: "bad" }; return `<span class="chip ${m[s] || "gray"}">${esc(s === "Pending" ? "Pending review" : s)}</span>`; }
+
+/* ===================== scoring ===================== */
+function normalise(params, aiParams) {
+  const by = Object.fromEntries((aiParams || []).filter((a) => a && a.param_id).map((a) => [a.param_id, a]));
+  return params.map((p) => {
+    const a = { ...(by[p.id] || { param_id: p.id, result: "na", missing: true, observation: "Not evaluated by the AI. Please review this parameter yourself.", evidence_quote: "", evidence_time: "", sop_reference: "" }) };
+    const mx = +p.max_score || 0;
+    let r = ["met", "partial", "not_met", "na"].includes(a.result) ? a.result : "na";
+    if (r === "na" && !p.na_allowed && !a.missing) { r = "met"; a.observation = (a.observation || "") + " (AI marked N/A but N/A is not allowed for this parameter, so it is counted as Met.)"; }
+    const s = r === "met" ? mx : r === "partial" ? Math.max(0, Math.min(mx, +a.score || mx / 2)) : 0;
+    return { param_id: p.id, result: r, score: Math.round(s * 100) / 100, observation: String(a.observation || ""), evidence_quote: String(a.evidence_quote || ""), evidence_time: String(a.evidence_time || ""), sop_reference: String(a.sop_reference || ""), missing: !!a.missing };
+  });
+}
+function scoreCall(params, results, overrides = {}) {
+  let earned = 0, possible = 0; const fatal = [], sections = {};
+  params.forEach((p, i) => {
+    const r = results[i] || {}; const ov = overrides[p.id]; const mx = +p.max_score || 0;
+    const res = ov ? ov.result : r.result;
+    const sc = ov ? (res === "met" ? mx : res === "partial" ? Math.max(0, Math.min(mx, +ov.score || 0)) : 0) : r.score || 0;
+    const sec = (sections[p.section] = sections[p.section] || { earned: 0, possible: 0, na: 0 });
+    if (res === "na") { sec.na++; return; }
+    earned += sc; possible += mx; sec.earned += sc; sec.possible += mx;
+    if (p.fatal && res === "not_met") fatal.push(p.parameter);
+  });
+  let pct = possible ? Math.round((earned / possible) * 1000) / 10 : 100;
+  if (fatal.length && S.settings.fatalZero !== false) pct = 0;
+  return { score: pct, fatal, sections };
+}
+const sopCompliance = (steps) => { const app = (steps || []).filter((s) => s.status !== "na"); return app.length ? Math.round((app.filter((s) => s.status === "followed").length / app.length) * 1000) / 10 : null; };
+const finalRes = (c, r) => (c.overrides?.[r.param_id]?.result) || r.result;
+const callScore = (c) => (c.audit ? scoreCall(c.audit.scorecard || [], c.audit.parameters || [], c.overrides || {}) : null);
+
+/* ===================== transcript parsing ===================== */
+const ADV_RX = /^(agent|advisor|adviser|executive|exec|csr|associate|rep|representative|cce|cse|support|snapdeal)\b/i;
+const CUS_RX = /^(customer|caller|client|user|cust|buyer)\b/i;
+function toSec(st) { const p = st.split(/[:.,]/).slice(0, 3).map(Number); return p.length === 3 && st.split(":").length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : p[0] * 60 + (p[1] || 0); }
+function parseTranscript(raw) {
+  raw = String(raw || "").replace(/\r/g, "").trim();
+  if (!raw) return [];
+  if (raw.startsWith("{")) {
+    try {
+      const j = JSON.parse(raw);
+      const ent = j?.diarized_transcript?.entries || j?.segments || j?.utterances;
+      if (Array.isArray(ent)) return ent.map((e) => ({ speaker: String(e.speaker_id ?? e.speaker ?? "0"), start: +(e.start_time_seconds ?? e.start ?? 0) / (e.start > 10000 ? 1000 : 1), text: String(e.transcript ?? e.text ?? "").trim() })).filter((t) => t.text);
+      if (j.transcript) return [{ speaker: "0", start: 0, text: j.transcript }];
+    } catch {}
+  }
+  const lines = raw.split("\n").map((l) => l.trim());
+  const turns = [];
+  const TS = "\\[?\\(?(\\d{1,2}:\\d{2}(?::\\d{2})?)(?:[.,]\\d+)?\\)?\\]?";
+  const rxA = new RegExp(`^${TS}\\s*[-–]?\\s*([^:\\[\\]]{1,30}?)\\s*[:\\-–]\\s+(.+)$`);
+  const rxB = new RegExp(`^([^:\\[\\]\\d][^:\\[\\]]{0,29}?)\\s*${TS}\\s*[:\\-–]?\\s+(.+)$`);
+  const rxC = /^([^:\[\]]{1,30}?)\s*:\s+(.+)$/;
+  let pendingTime = null;
+  for (const l of lines) {
+    if (!l || /^\d+$/.test(l) || /^WEBVTT/i.test(l)) continue;
+    const srt = l.match(/^(\d{1,2}:\d{2}:\d{2})[.,]\d+\s*-->/);
+    if (srt) { pendingTime = toSec(srt[1]); continue; }
+    let sp = null, t = null, text = null, m;
+    if ((m = l.match(rxA))) { t = toSec(m[1]); sp = m[2]; text = m[3]; }
+    else if ((m = l.match(rxB))) { sp = m[1]; t = toSec(m[2]); text = m[3]; }
+    else if ((m = l.match(rxC)) && m[1].split(/\s+/).length <= 3) { sp = m[1]; text = m[2]; }
+    if (sp && text) {
+      const label = sp.trim();
+      const id = ADV_RX.test(label) ? "A" : CUS_RX.test(label) ? "C" : label.replace(/[^\w ]/g, "").slice(0, 20) || "?";
+      turns.push({ speaker: id, start: t ?? pendingTime ?? (turns.at(-1)?.start || 0), text: text.trim() });
+      pendingTime = null;
+    } else if (turns.length && !pendingTime) turns.at(-1).text += " " + l;
+    else { turns.push({ speaker: "?", start: pendingTime ?? 0, text: l }); pendingTime = null; }
+  }
+  return turns;
+}
+function guessAdvisor(turns) {
+  const ids = [...new Set(turns.map((t) => t.speaker))];
+  if (ids.includes("A")) return "A";
+  return turns[0]?.speaker ?? "0";
+}
+
+/* ===================== file reading ===================== */
+async function fileText(file) {
+  const n = file.name.toLowerCase();
+  if (n.endsWith(".pdf")) {
+    await loadScript(LIB.pdf); await loadScript(LIB.pdfw);
+    const pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+    let out = [];
+    for (let i = 1; i <= pdf.numPages; i++) { const pg = await pdf.getPage(i); const tc = await pg.getTextContent(); out.push(tc.items.map((x) => x.str + (x.hasEOL ? "\n" : " ")).join("")); }
+    return out.join("\n\n").trim();
+  }
+  if (n.endsWith(".docx")) { await loadScript(LIB.mammoth); return (await window.mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() })).value.trim(); }
+  if (/\.(xlsx|xls|csv)$/.test(n) && !n.endsWith(".csv")) {
+    await loadScript(LIB.xlsx); const wb = window.XLSX.read(await file.arrayBuffer());
+    return wb.SheetNames.map((s) => `## Sheet: ${s}\n` + window.XLSX.utils.sheet_to_csv(wb.Sheets[s], { FS: " | " })).join("\n\n");
+  }
+  if (/\.(txt|md|csv|srt|vtt|json|log)$/.test(n) || file.type.startsWith("text/")) return (await file.text()).trim();
+  if (/\.(mp3|wav|m4a|ogg|aac|flac|amr|opus|webm|wma|mp4)$/.test(n)) throw new Error(`${file.name} is a recording. Claude reads text only, so get a transcript first (see “Have only the recording?”).`);
+  throw new Error(`${file.name}: use PDF, DOCX, XLSX, TXT, SRT or JSON.`);
+}
+function wireDrop(drop, input, onFiles) {
+  drop.addEventListener("click", () => input.click());
+  input.addEventListener("change", () => { onFiles([...input.files]); input.value = ""; });
+  ["dragover", "dragenter"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+  ["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
+  drop.addEventListener("drop", (e) => onFiles([...e.dataTransfer.files]));
+}
+
+/* ===================== Claude audit ===================== */
+const AUDIT_RULES = `You are a senior call-quality auditor for an Indian e-commerce customer support centre. Audit the call strictly against the scorecard and SOP.
+Rules:
+- Judge only from the transcript. Never assume something happened if it is not in the transcript. It may be Hindi, Hinglish or English and may contain speech-to-text errors.
+- Every scorecard parameter must appear exactly once in "parameters", using its id.
+- result: "met" = fully done (score = max), "partial" = partly done (score between 0 and max), "not_met" = not done (score 0), "na" = does not apply to this call (only when NA is allowed).
+- Be strict but fair on FATAL parameters: mark not_met only with clear evidence.
+- evidence_quote: a short exact quote from the transcript (original language), evidence_time: its mm:ss.
+- sop_steps: list the 5-12 actions the SOP requires for THIS call's scenario and whether the advisor followed each.
+- Write observations, summary and coaching in clear simple English, specific to this call.`;
+function auditPrompt(process, sop, turns, meta) {
+  const sc = (process.scorecard || []).map((p) => `- ${p.id} | ${p.section} | ${p.parameter} | max ${p.max_score} | fatal: ${p.fatal ? "YES" : "no"} | NA allowed: ${p.na_allowed ? "yes" : "no"}${p.description ? `\n    check: ${p.description}` : ""}`).join("\n");
+  const tr = turns.map((t) => `[${fmtT(t.start)}] SPEAKER ${t.speaker}: ${t.text}`).join("\n");
+  return `${AUDIT_RULES}
+
+PROCESS: ${process.name}${process.lob ? " (" + process.lob + ")" : ""}. ${process.description || ""}
+CALL: advisor ${meta.advisor || "unknown"}, case ${meta.caseId || "-"}, suborder ${meta.suborder || "-"}.
+Speaker "A" is usually the advisor and "C" the customer when present; otherwise decide from the conversation.
+
+=== SOP ===
+${sop || "(No SOP uploaded. Judge with the scorecard and general e-commerce support best practice.)"}
+
+=== SCORECARD (${(process.scorecard || []).length} parameters) ===
+${sc}
+
+=== TRANSCRIPT (${turns.length} turns) ===
+${tr}
+
+Reply with ONLY one JSON object in exactly this shape:
+{"advisor_speaker":"A","call_summary":"3-5 sentences","customer_intent":"","call_driver":"e.g. Wrong Product Received","sub_driver":"","customer_behaviour":"comma separated observations","advisor_behaviour":"comma separated observations","advisor_strengths":[""],"advisor_gaps":[""],"coaching_tips":["specific, actionable"],"customer_sentiment_start":"positive|neutral|negative","customer_sentiment_end":"positive|neutral|negative","resolution_status":"resolved|partially_resolved|unresolved|escalated","root_cause_category":"Advisor|Process|Seller/Product|Logistics|Customer|Technology|Policy","root_cause_detail":"","repeat_call_risk":"low|medium|high","compliance_flags":[],"parameters":[{"param_id":"p1","result":"met","score":5,"observation":"","evidence_quote":"","evidence_time":"00:12","sop_reference":""}],"sop_steps":[{"step":"","status":"followed|not_followed|na","note":""}]}`;
+}
+async function runAudit(callId, onProgress) {
+  const c = S.calls.find((x) => x.id === callId) || (await S.db.doc("calls/" + callId).get()).data();
+  const callRef = S.db.doc("calls/" + callId);
+  try {
+    if (!S.sample) throw new Error("The AI audit is not available in this view. Open the tool in claude.ai while signed in.");
+    const process = S.processes.find((p) => p.id === c.processId);
+    if (!process) throw new Error("This call's process was deleted.");
+    if (!(process.scorecard || []).length) throw new Error(`"${process.name}" has no scorecard yet. Add one in QA Scorecards.`);
+    const tdoc = await S.db.doc("transcripts/" + callId).get();
+    const turns = tdoc.data()?.turns || [];
+    if (!turns.length) throw new Error("The transcript is empty.");
+    await callRef.update({ status: "Auditing", error: "", startedAt: nowStr() });
+    let sop = process.sopChars ? await loadSop(process.id) : "";
+    const lim = await S.sample.limits().catch(() => null);
+    let prompt = auditPrompt(process, sop, turns, c), cut = false;
+    const max = (lim?.maxInputBytes || 600000) - 2000;
+    const bytes = (s) => new TextEncoder().encode(s).length;
+    while (bytes(prompt) > max && sop.length > 2000) { sop = sop.slice(0, Math.floor(sop.length * 0.8)); cut = true; prompt = auditPrompt(process, sop + "\n[SOP shortened to fit]", turns, c); }
+    if (bytes(prompt) > max) throw new Error("This transcript is too long for one audit. Split it into parts.");
+    const tier = lim?.modelTiers?.includes("complex") ? "complex" : undefined;
+    const a = await S.sample.json(prompt, { modelTier: tier, cache: false, onText: ({ text }) => onProgress?.(text.length) });
+    if (!a || typeof a !== "object" || !Array.isArray(a.parameters)) throw new Error("The AI reply was incomplete. Click Retry.");
+    const params = process.scorecard;
+    const results = normalise(params, a.parameters);
+    const steps = (Array.isArray(a.sop_steps) ? a.sop_steps : []).map((s) => ({ step: String(s.step || ""), status: ["followed", "not_followed", "na"].includes(s.status) ? s.status : "na", note: String(s.note || "") }));
+    const audit = {
+      advisor_speaker: String(a.advisor_speaker ?? guessAdvisor(turns)),
+      call_summary: String(a.call_summary || ""), customer_intent: String(a.customer_intent || ""), call_driver: String(a.call_driver || "Unknown"), sub_driver: String(a.sub_driver || ""),
+      customer_behaviour: String(a.customer_behaviour || ""), advisor_behaviour: String(a.advisor_behaviour || ""),
+      advisor_strengths: (a.advisor_strengths || []).map(String).filter(Boolean), advisor_gaps: (a.advisor_gaps || []).map(String).filter(Boolean),
+      coaching_tips: (a.coaching_tips || []).map(String).filter(Boolean), compliance_flags: (a.compliance_flags || []).map(String).filter(Boolean),
+      customer_sentiment_start: a.customer_sentiment_start || "neutral", customer_sentiment_end: a.customer_sentiment_end || "neutral",
+      resolution_status: a.resolution_status || "unresolved", root_cause_category: a.root_cause_category || "Unknown", root_cause_detail: String(a.root_cause_detail || ""),
+      repeat_call_risk: a.repeat_call_risk || "medium", parameters: results, sop_steps: steps, scorecard: params, processVersion: process.version || 1, sopShortened: cut,
+    };
+    const s = scoreCall(params, results, {});
+    await callRef.update({ audit, overrides: {}, aiScore: s.score, finalScore: s.score, fatal: s.fatal.length > 0, sopCompliance: sopCompliance(steps), status: "Pending", error: "", auditedAt: nowStr(), reviewer: "", reviewComments: "", reviewedAt: "" });
+    return true;
+  } catch (e) {
+    const msg = e?.code === "rate_limited" ? "Your Claude usage limit was reached. Wait a while, then click Retry." : e?.code === "not_granted" ? "Permission to use Claude was not given. Click Retry and choose Allow." : e?.code === "invalid_json" ? "The AI reply could not be read. Click Retry." : dbErr(e);
+    await callRef.update({ status: "Failed", error: msg }).catch(() => {});
+    return false;
+  }
+}
+/* sequential queue so bulk uploads don't hit rate limits */
+async function enqueue(ids) {
+  S.queue.push(...ids);
+  if (S.queueRunning) return;
+  S.queueRunning = true;
+  while (S.queue.length) {
+    const id = S.queue.shift(); S.running.add(id); renderQueue();
+    await runAudit(id, (n) => { const el = document.querySelector(`[data-live="${id}"]`); if (el) el.textContent = `Claude is writing… ${Math.round(n / 100) / 10}k chars`; });
+    S.running.delete(id);
+  }
+  S.queueRunning = false; renderQueue();
+}
+
+/* ===================== DASHBOARD ===================== */
+PAGES.dashboard = () => {
+  const calls = filtered();
+  const pm = passMark();
+  const pend = calls.filter((c) => c.status === "Pending").length;
+  const pf = {};
+  calls.forEach((c) => (c.audit?.parameters || []).forEach((r) => {
+    const res = finalRes(c, r); if (res === "na") return;
+    const p = (c.audit.scorecard || []).find((x) => x.id === r.param_id); const k = p?.parameter || r.param_id;
+    pf[k] = pf[k] || { fail: 0, total: 0 }; pf[k].total++; if (res !== "met") pf[k].fail++;
+  }));
+  const params = Object.entries(pf).map(([k, v]) => ({ label: k, value: (v.fail / v.total) * 100 })).sort((a, b) => b.value - a.value).slice(0, 8);
+  const byDay = groupBy(calls, (c) => (c.callDate || c.createdAt || "").slice(0, 10));
+  const trend = Object.entries(byDay).filter(([d]) => d).sort().slice(-30).map(([d, v]) => ({ date: d, avg: avg(v.map((c) => c.finalScore)), n: v.length }));
+  const byProc = Object.entries(groupBy(calls, (c) => pName(c.processId))).map(([k, v]) => ({ label: `${k} (${v.length})`, value: avg(v.map((c) => c.finalScore)) || 0 }));
+  const drivers = count(calls.map((c) => c.audit?.call_driver || "Unknown")).slice(0, 8).map(([l, v]) => ({ label: l, value: v }));
+  $("#main").innerHTML = `
+  <div class="head"><div><h1>Dashboard</h1><p>Quality overview across audited calls</p></div>${filterBar()}</div>
+  ${!S.processes.length ? setupGuide() : !calls.length ? `<div class="card">${emptyBox("No audited calls yet. Add a call transcript to get the first audit.", `<a class="btn pri" href="#calls">${ic.plus} Audit a call</a>`)}</div>` : `
+  <div class="grid g6">
+    ${kpi("Audited calls", calls.length, `${pend} pending review`)}
+    ${kpi("Avg final score", num(avg(calls.map((c) => c.finalScore))), `AI avg ${num(avg(calls.map((c) => c.aiScore)))}`, "score")}
+    ${kpi("Pass rate", num((calls.filter((c) => (c.finalScore || 0) >= pm).length / calls.length) * 100) + "%", `Pass mark ${pm}`)}
+    ${kpi("SOP compliance", num(avg(calls.map((c) => c.sopCompliance))) + "%", "Avg steps followed")}
+    ${kpi("Fatal calls", calls.filter((c) => c.fatal).length, num((calls.filter((c) => c.fatal).length / calls.length) * 100) + "% of calls", calls.some((c) => c.fatal) ? "score bad" : "")}
+    ${kpi("Reviewed", calls.filter((c) => c.status === "Reviewed").length, `${calls.filter((c) => c.status === "Disputed").length} disputed`)}
+  </div>
+  <div class="grid g2 mt">
+    <div class="card pad trend"><h3>Score trend</h3><div class="sub">Average final score by call date</div>${trendSvg(trend)}</div>
+    <div class="card pad"><h3>Most missed parameters</h3><div class="sub">Share of applicable calls marked Not Met or Partial</div><div class="mt">${bars(params.map((p) => ({ ...p, color: p.value > 40 ? "red" : p.value > 20 ? "amber" : "green" })))}</div></div>
+  </div>
+  <div class="grid g2 mt">
+    <div class="card pad"><h3>Score by process</h3><div class="mt">${bars(byProc, { suffix: "" })}</div></div>
+    <div class="card pad"><h3>Top call drivers</h3><div class="mt">${bars(drivers, { max: 0, suffix: "" })}</div></div>
+  </div>`}`;
+  bindFilters();
+};
+function setupGuide() {
+  return `<div class="card pad"><h3>Set up in three steps</h3><div class="sub">Everything runs inside Claude. Audits use your Claude plan, with no API keys or extra charges.</div>
+  <div class="steps mt">
+    <div class="step"><span class="n">1</span><div><b>Create a process</b><div class="small muted">One per call type, for example "Wrong Product Received". Upload its SOP (PDF, Word, Excel or text).</div></div></div>
+    <div class="step"><span class="n">2</span><div><b>Add the scorecard</b><div class="small muted">Upload your Excel scorecard, or let Claude build one from the SOP.</div></div></div>
+    <div class="step"><span class="n">3</span><div><b>Audit calls</b><div class="small muted">Paste or upload call transcripts. Claude scores every parameter with evidence from the call.</div></div></div>
+  </div><div class="row mt"><a class="btn pri" href="#sop">${ic.plus} Create first process</a><a class="btn" href="#setup">Load sample data to explore</a></div></div>`;
+}
+function trendSvg(t) {
+  if (t.length < 2) return `<div class="empty small">Needs calls on at least two dates</div>`;
+  const W = 600, H = 190, P = 30, x = (i) => P + (i * (W - P * 2)) / (t.length - 1), y = (v) => H - P - (v / 100) * (H - P * 2), pm = passMark();
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Score trend">
+    ${[0, 50, 100].map((g) => `<line x1="${P}" x2="${W - P}" y1="${y(g)}" y2="${y(g)}" stroke="var(--line-2)"/><text x="4" y="${y(g) + 4}" font-size="10" fill="var(--muted)">${g}</text>`).join("")}
+    <line x1="${P}" x2="${W - P}" y1="${y(pm)}" y2="${y(pm)}" stroke="var(--ok)" stroke-dasharray="4 4"/>
+    <polyline points="${t.map((d, i) => `${x(i)},${y(d.avg)}`).join(" ")}" fill="none" stroke="var(--accent)" stroke-width="2.5"/>
+    ${t.map((d, i) => `<circle cx="${x(i)}" cy="${y(d.avg)}" r="3.5" fill="var(--accent)"><title>${d.date}: ${num(d.avg)} (${d.n} calls)</title></circle>`).join("")}
+    <text x="${P}" y="${H - 6}" font-size="10" fill="var(--muted)">${t[0].date}</text><text x="${W - P}" y="${H - 6}" font-size="10" fill="var(--muted)" text-anchor="end">${t.at(-1).date}</text></svg>
+    <div class="legend"><span><i style="background:var(--accent)"></i>Avg score</span><span><i style="background:var(--ok)"></i>Pass mark</span></div>`;
+}
+
+/* ===================== CALLS (new audit + queue) ===================== */
+const TRANSCRIBE_PROMPT = `Transcribe this customer support call word for word in the language spoken (Hindi, Hinglish or English). Do not translate, summarise or skip anything.
+Label who is speaking: the company employee is "Advisor" and the caller is "Customer".
+Start every line with the time, exactly like this:
+[00:02] Advisor: नमस्कार स्नैपडील से ईशा बात कर रही हूँ
+[00:07] Customer: हाँ बात हो रही है`;
+PAGES.calls = () => {
+  if (!S.processes.length) { $("#main").innerHTML = `<div class="head"><div><h1>Calls</h1><p>Add call transcripts for AI audit</p></div></div>${setupGuide()}`; return; }
+  const sel = S.f.lastProc && S.processes.some((p) => p.id === S.f.lastProc) ? S.f.lastProc : S.processes[0].id;
+  $("#main").innerHTML = `
+  <div class="head"><div><h1>Calls</h1><p>Add a call transcript. Claude audits it against the process SOP and scorecard.</p></div></div>
+  <div class="grid" style="grid-template-columns:minmax(0,1fr) minmax(0,1.25fr)">
+    <div class="card pad">
+      <h3>New audit</h3><div class="sub">One call: paste the transcript. Many calls: upload one text file per call (file name becomes the Call ID).</div>
+      <div class="grid g2 mt">
+        <div style="grid-column:1/-1"><label class="f" for="nProc">Process</label><select class="in" id="nProc">${procOpts(sel, false)}</select></div>
+        <div><label class="f" for="nCid">Call ID</label><input class="in" id="nCid" placeholder="e.g. 788202835096"></div>
+        <div><label class="f" for="nAdv">Advisor name</label><input class="in" id="nAdv" placeholder="e.g. Isha" list="advList"></div>
+        <div><label class="f" for="nTl">Team lead</label><input class="in" id="nTl" list="tlList"></div>
+        <div><label class="f" for="nDate">Call date and time</label><input class="in" type="datetime-local" id="nDate"></div>
+        <div><label class="f" for="nCase">Case ID</label><input class="in" id="nCase"></div>
+        <div><label class="f" for="nSub">Suborder</label><input class="in" id="nSub"></div>
+      </div>
+      <datalist id="advList">${[...new Set(S.calls.map((c) => c.advisor).filter(Boolean))].map((a) => `<option value="${esc(a)}">`).join("")}</datalist>
+      <datalist id="tlList">${[...new Set(S.calls.map((c) => c.teamLead).filter(Boolean))].map((a) => `<option value="${esc(a)}">`).join("")}</datalist>
+      <label class="f mt" for="nTx">Transcript</label>
+      <textarea class="in" id="nTx" rows="9" placeholder="[00:02] Advisor: नमस्कार स्नैपडील से ईशा बात कर रही हूँ&#10;[00:07] Customer: हाँ बात हो रही है&#10;&#10;Times are optional. Agent/Advisor and Customer labels are recognised."></textarea>
+      <div class="small muted mt8" id="nParse"></div>
+      <button class="drop mt" id="nDrop" type="button">${ic.upload}<b>Or upload transcript files</b><span class="small muted">TXT, DOCX, PDF, SRT, VTT or Sarvam JSON. Several files at once are fine.</span></button>
+      <input type="file" id="nFiles" multiple accept=".txt,.docx,.pdf,.srt,.vtt,.json,.md" hidden>
+      <div id="nFileList" class="mt8"></div>
+      <button class="btn pri mt" id="nGo" style="width:100%;justify-content:center">${ic.spark} Audit with Claude</button>
+      ${!S.canWrite ? `<div class="note red mt">You have view-only access to this tool.</div>` : ""}
+    </div>
+    <div class="grid" style="align-content:start">
+      <div class="card pad">
+        <div class="row">${ic.mic.replace("<svg", '<svg width="18" height="18"')}<h3 style="flex:1">Have only the recording?</h3></div>
+        <div class="sub" style="line-height:1.5">Claude can't listen to audio. Get a free transcript from Google AI Studio (aistudio.google.com) or the Gemini app: upload the recording, paste this prompt, then copy the result into the Transcript box.</div>
+        <div class="pre mt8">${esc(TRANSCRIBE_PROMPT)}</div>
+        <textarea data-copysrc hidden class="in mt8">${esc(TRANSCRIBE_PROMPT)}</textarea>
+        <div class="row mt8"><button class="btn sm" id="cpPrompt">${ic.copy} Copy prompt</button><a class="btn sm ghost" href="https://aistudio.google.com" target="_blank" rel="noopener">Open Google AI Studio</a></div>
+      </div>
+      <div class="card"><div class="pad row" style="padding-bottom:8px"><div style="flex:1"><h3>Recent calls</h3><div class="sub">Audits run one at a time in this tab. Keep it open until they finish.</div></div></div><div class="tw" id="queue"></div></div>
+    </div>
+  </div>`;
+  let files = [];
+  const showParse = () => { const t = parseTranscript($("#nTx").value); const sp = [...new Set(t.map((x) => x.speaker))]; $("#nParse").textContent = t.length ? `${t.length} turns read · speakers: ${sp.map((s) => (s === "A" ? "Advisor" : s === "C" ? "Customer" : s)).join(", ")}` : ""; };
+  $("#nTx").addEventListener("input", showParse);
+  const showFiles = () => { $("#nFileList").innerHTML = files.map((f, i) => `<span class="chip blue" style="margin:2px">${esc(f.name)} <button class="btn ghost sm" data-rm="${i}" aria-label="Remove ${esc(f.name)}" style="padding:0 2px">✕</button></span>`).join(""); };
+  $("#nFileList").addEventListener("click", (e) => { const b = e.target.closest("[data-rm]"); if (b) { files.splice(+b.dataset.rm, 1); showFiles(); } });
+  wireDrop($("#nDrop"), $("#nFiles"), (fs) => { files.push(...fs); showFiles(); });
+  $("#cpPrompt").onclick = (e) => copyText(TRANSCRIBE_PROMPT, e.currentTarget);
+  $("#nGo").onclick = async () => {
+    const pid = $("#nProc").value; S.f.lastProc = pid;
+    const proc = S.processes.find((p) => p.id === pid);
+    if (!proc?.scorecard?.length) return toast(`"${proc?.name}" has no scorecard yet. Add one in QA Scorecards first.`, true);
+    const meta = { processId: pid, advisor: $("#nAdv").value.trim(), teamLead: $("#nTl").value.trim(), caseId: $("#nCase").value.trim(), suborder: $("#nSub").value.trim(), callDate: ($("#nDate").value || "").replace("T", " ") || nowStr() };
+    const items = [];
+    try {
+      if ($("#nTx").value.trim()) items.push({ callId: $("#nCid").value.trim() || "CALL-" + uid().slice(-6).toUpperCase(), turns: parseTranscript($("#nTx").value) });
+      for (const f of files) items.push({ callId: (files.length === 1 && !items.length && $("#nCid").value.trim()) || f.name.replace(/\.[^.]+$/, ""), turns: parseTranscript(await fileText(f)) });
+    } catch (e) { return toast(e.message, true); }
+    if (!items.length) return toast("Paste a transcript or upload transcript files.", true);
+    const bad = items.find((i) => !i.turns.length); if (bad) return toast(`No conversation found in ${bad.callId}.`, true);
+    $("#nGo").disabled = true;
+    const ids = [];
+    try {
+      for (const it of items) {
+        const id = uid();
+        const size = JSON.stringify(it.turns).length;
+        if (size > 240000) throw new Error(`${it.callId} is too long to store (over about 2 hours). Split it into parts.`);
+        await S.db.doc("transcripts/" + id).set({ turns: it.turns });
+        await S.db.doc("calls/" + id).set({ ...meta, callId: it.callId, status: "Queued", createdAt: nowStr(), turns: it.turns.length, duration: Math.max(...it.turns.map((t) => t.start || 0)), advisorSpeaker: guessAdvisor(it.turns), createdBy: (await S.user?.id?.().catch(() => null)) || "" });
+        ids.push(id);
+      }
+    } catch (e) { $("#nGo").disabled = false; return toast(dbErr(e), true); }
+    toast(`${ids.length} call${ids.length > 1 ? "s" : ""} queued. Claude is auditing now.`);
+    $("#nTx").value = ""; $("#nCid").value = ""; files = []; showFiles(); showParse(); $("#nGo").disabled = false;
+    if (ids.length === 1) location.hash = "audit-" + ids[0];
+    enqueue(ids);
+  };
+  renderQueue();
+};
+function renderQueue() {
+  const el = $("#queue"); if (!el) return;
+  const rows = S.calls.slice(0, 40);
+  el.innerHTML = rows.length ? `<table class="t"><thead><tr><th>Call ID</th><th>Advisor</th><th>Status</th><th class="num">Score</th><th></th></tr></thead><tbody>
+    ${rows.map((r) => {
+      const stuck = (r.status === "Auditing" || r.status === "Queued") && !S.running.has(r.id) && !S.queue.includes(r.id);
+      return `<tr class="go" data-id="${r.id}"><td><b>${esc(r.callId)}</b><div class="small muted">${esc(pName(r.processId))}</div></td><td>${esc(r.advisor || "—")}</td>
+      <td>${stuck ? `<span class="chip gray">Stopped</span>` : statusChip(r.status)}${S.running.has(r.id) ? `<div class="live" data-live="${r.id}">Claude is reading the call…</div>` : ""}${r.error ? `<div class="err">${esc(r.error)}</div>` : ""}</td>
+      <td class="num score ${scoreCls(r.finalScore)}">${r.finalScore != null ? num(r.finalScore) : ""}</td>
+      <td>${r.status === "Failed" || stuck ? `<button class="btn sm" data-retry="${r.id}">${ic.refresh} Retry</button>` : ""}</td></tr>`;
+    }).join("")}</tbody></table>` : emptyBox("No calls yet");
+  el.onclick = (e) => {
+    const r = e.target.closest("[data-retry]"); if (r) { e.stopPropagation(); enqueue([r.dataset.retry]); return; }
+    const tr = e.target.closest("tr.go"); if (tr) location.hash = "audit-" + tr.dataset.id;
+  };
+}
+
+/* ===================== AI AUDITS LIST ===================== */
+PAGES.audits = () => {
+  const f = S.f;
+  let rows = filtered(S.calls).filter((c) => (f.status ? c.status === f.status : true) && (!f.adv || c.advisor === f.adv) && (!f.fatal || c.fatal) && (!f.q || `${c.callId} ${c.advisor} ${c.caseId} ${c.suborder}`.toLowerCase().includes(f.q.toLowerCase())));
+  const advs = [...new Set(S.calls.map((c) => c.advisor).filter(Boolean))].sort();
+  $("#main").innerHTML = `
+  <div class="head"><div><h1>AI Audits</h1><p>${rows.length} calls · open one to see the full audit</p></div>
+    ${filterBar(`<input class="in" id="aq" placeholder="Search call, advisor, case" value="${esc(f.q || "")}" aria-label="Search">
+      <select class="in" data-f="status" aria-label="Status"><option value="">All statuses</option>${["Pending", "Reviewed", "Disputed", "Failed", "Auditing"].map((s) => `<option value="${s}" ${f.status === s ? "selected" : ""}>${s === "Pending" ? "Pending review" : s}</option>`).join("")}</select>
+      <select class="in" data-f="adv" aria-label="Advisor"><option value="">All advisors</option>${advs.map((a) => `<option ${f.adv === a ? "selected" : ""}>${esc(a)}</option>`).join("")}</select>
+      <select class="in" data-f="fatal" aria-label="Fatal"><option value="">Fatal: any</option><option value="1" ${f.fatal ? "selected" : ""}>Fatal only</option></select>`)}</div>
+  <div class="card tw">${rows.length ? `<table class="t"><thead><tr><th>Call ID</th><th>Process</th><th>Advisor</th><th>Call date</th><th>Driver</th><th class="num">AI</th><th class="num">Final</th><th class="num">SOP</th><th>Fatal</th><th>Status</th></tr></thead><tbody>
+    ${rows.map((r) => `<tr class="go" data-id="${r.id}"><td><b>${esc(r.callId)}</b></td><td>${esc(pName(r.processId))}</td><td>${esc(r.advisor || "—")}</td><td class="small">${esc(r.callDate)}</td>
+      <td class="small">${esc(r.audit?.call_driver || "")}</td><td class="num score">${r.aiScore != null ? num(r.aiScore) : ""}</td><td class="num score ${scoreCls(r.finalScore)}">${r.finalScore != null ? num(r.finalScore) : ""}</td>
+      <td class="num">${r.sopCompliance != null ? num(r.sopCompliance) + "%" : ""}</td><td>${r.fatal ? `<span class="chip bad">Fatal</span>` : `<span class="muted">—</span>`}</td><td>${statusChip(r.status)}</td></tr>`).join("")}</tbody></table>`
+    : emptyBox(S.calls.length ? "No calls match these filters" : "No audits yet", S.calls.length ? "" : `<a class="btn pri" href="#calls">${ic.plus} Audit a call</a>`)}</div>`;
+  bindFilters();
+  $("#aq").addEventListener("change", (e) => { S.f.q = e.target.value; route(); });
+  $$("tr.go").forEach((tr) => tr.addEventListener("click", () => (location.hash = "audit-" + tr.dataset.id)));
+};
+
+/* ===================== AUDIT DETAIL ===================== */
+PAGES.audit = async (id) => {
+  const c = S.calls.find((x) => x.id === id);
+  if (!c) { $("#main").innerHTML = `<div class="card">${emptyBox("This call was not found. It may have been deleted.", `<a class="btn" href="#audits">Back to audits</a>`)}</div>`; return; }
+  if (!S.review || S.review.id !== id) S.review = { id, on: false, ov: JSON.parse(JSON.stringify(c.overrides || {})), turns: S.review?.id === id ? S.review.turns : null };
+  renderAudit(c);
+  if (!S.review.turns) {
+    const d = await S.db.doc("transcripts/" + id).get().catch(() => null);
+    if (S.review?.id !== id) return;
+    S.review.turns = d?.data()?.turns || [];
+    const cur = S.calls.find((x) => x.id === id); if (cur && S.view.page === "audit") renderAudit(cur);
+  }
+};
+function renderAudit(c) {
+  const a = c.audit || {}, rv = S.review, turns = rv.turns;
+  const params = a.scorecard || [];
+  const s = c.audit ? scoreCall(params, a.parameters || [], rv.on ? rv.ov : c.overrides || {}) : null;
+  const adv = String(c.advisorSpeakerOverride ?? a.advisor_speaker ?? c.advisorSpeaker ?? "A");
+  const working = ["Auditing", "Queued"].includes(c.status);
+  const secs = []; (a.parameters || []).forEach((r) => { const p = params.find((x) => x.id === r.param_id) || {}; let sec = secs.find((x) => x.name === p.section); if (!sec) secs.push((sec = { name: p.section || "General", items: [] })); sec.items.push({ r, p }); });
+  const closed = new Set($$(".sec.closed").map((x) => x.dataset.sec));
+  const fScroll = $("#findings")?.scrollTop || 0;
+  const liveFinal = rv.on && s ? s.score : c.finalScore;
+  $("#main").innerHTML = `
+  <div class="row mb"><a class="btn ghost sm" href="#audits">${ic.back} All audits</a><div class="sp"></div>
+    ${turns?.length ? `<button class="btn sm" id="aRerun">${ic.spark} Re-audit</button>` : ""}<button class="btn sm ghost danger" id="aDel">${ic.trash} Delete</button></div>
+  <div class="card ah">
+    <div class="row" style="align-items:flex-start;gap:18px">
+      <div style="flex:1;min-width:240px">
+        <div class="row"><h2>${esc(c.callId)}</h2><span class="chip">${esc(pName(c.processId))}</span>${statusChip(c.status)}${s?.fatal.length ? `<span class="chip bad">Fatal: ${esc(s.fatal.join(", "))}</span>` : ""}</div>
+        <div class="meta">Advisor ${esc(c.advisor || "-")} · Case ${esc(c.caseId || "-")} · Suborder ${esc(c.suborder || "-")} · ${esc(c.callDate)}${c.duration ? ` · ${fmtT(c.duration)} min` : ""} <button class="btn ghost sm" id="aEdit" style="padding:0 4px;color:var(--accent)">Edit details</button></div>
+      </div>
+      <div class="scores">
+        <div><div class="l">AI Score</div><div class="v">${c.aiScore != null ? num(c.aiScore) : "–"}</div></div>
+        <div><div class="l">Final Score</div><div class="v">${liveFinal != null ? num(liveFinal) : "–"}</div></div>
+        <div><div class="l">SOP Compliance</div><div class="v">${c.sopCompliance != null ? num(c.sopCompliance) + "%" : "–"}</div></div>
+      </div>
+      <div class="row">${c.audit ? `<button class="btn" id="aExport">${ic.download} Export Report</button><button class="btn pri" id="aReview">${rv.on ? "Cancel review" : c.status === "Reviewed" ? "Edit review" : "Review"}</button>` : ""}</div>
+    </div>
+    ${c.error ? `<div class="note red mt">${esc(c.error)} <button class="btn sm" id="aRetry" style="margin-left:8px">${ic.refresh} Retry</button></div>` : ""}
+    ${working ? `<div class="note blue mt">${S.running.has(c.id) ? `<span data-live="${c.id}">Claude is reading the call…</span> The audit appears here in about a minute.` : `This audit stopped before finishing (the tab that started it was closed). <button class="btn sm" id="aRetry2">${ic.refresh} Run audit</button>`}</div>` : ""}
+    ${a.sopShortened ? `<div class="note mt small">The SOP was too long to send in full, so only its first part was used for this audit.</div>` : ""}
+    ${a.call_summary ? `<div class="summary">${esc(a.call_summary)}</div>` : ""}
+    ${rv.on ? `<div class="note blue mt"><div class="row">
+      <input class="in" id="rvName" placeholder="Reviewer name" value="${esc(c.reviewer || S.f.reviewer || "")}" style="width:170px" aria-label="Reviewer name">
+      <input class="in" id="rvCom" placeholder="Overall review comments" value="${esc(c.reviewComments || "")}" style="flex:1;min-width:180px" aria-label="Review comments">
+      <button class="btn" id="rvSave">Save draft</button><button class="btn danger" id="rvDisp">Mark disputed</button><button class="btn pri" id="rvDone">Submit review</button></div>
+      <div class="small mt8">Change any result below. The final score updates as you go; the AI score stays for calibration.</div></div>`
+      : c.reviewedAt ? `<div class="small muted mt">Reviewed by <b>${esc(c.reviewer)}</b> on ${esc(c.reviewedAt)}${c.reviewComments ? `: “${esc(c.reviewComments)}”` : ""}</div>` : ""}
+  </div>
+  <div class="cols">
+    <div class="card col"><div class="colh row"><div style="flex:1"><h3>Conversation Transcript</h3><div class="sub">${turns ? `${turns.length} turns` : "Loading…"}</div></div>
+      ${turns?.length ? `<button class="btn sm ghost" id="aSwap" title="Advisor and customer labels wrong? Change which speaker is the advisor">${ic.swap} Swap speakers</button>` : ""}</div>
+      <div class="colb" id="trans">${(turns || []).map((t, i) => { const isA = String(t.speaker) === adv; return `<div class="turn" id="turn${i}" data-start="${t.start}"><div class="who ${isA ? "adv" : "cus"}">${isA ? "ADVISOR" : t.speaker === "?" ? "SPEAKER" : "CUSTOMER"}<span class="t">${fmtT(t.start)}</span></div><div class="tx">${esc(t.text)}</div></div>`; }).join("")}</div></div>
+    <div class="card col"><div class="colh"><h3>AI QA Findings</h3><div class="sub">${params.length} parameters evaluated${rv.on ? ` · <b style="color:var(--accent)">Review mode</b>` : ""}</div></div>
+      <div class="colb" id="findings">${secs.map((sec) => { const t = s?.sections[sec.name] || {}; return `<div class="sec ${closed.has(sec.name) ? "closed" : ""}" data-sec="${esc(sec.name)}"><button class="sech" type="button">${ic.chev}<span>${esc(sec.name)}</span><span class="tot">${num(t.earned)} / ${num(t.possible)}${t.na ? ` (${t.na} n/a)` : ""}</span></button><div class="secb">${sec.items.map(({ r, p }) => paramCard(r, p)).join("")}</div></div>`; }).join("") || `<div class="empty small">${working ? "Claude is auditing…" : "No findings yet"}</div>`}
+      ${a.sop_steps?.length ? `<div class="sec ${closed.has("__sop") ? "closed" : ""}" data-sec="__sop"><button class="sech" type="button">${ic.chev}<span>SOP Compliance Checklist</span><span class="tot">${num(c.sopCompliance)}%</span></button><div class="secb">${a.sop_steps.map((x) => `<div class="chk ${x.status}"><span class="ic">${x.status === "followed" ? "✓" : x.status === "not_followed" ? "✕" : "–"}</span><div>${esc(x.step)}${x.note ? `<div class="small muted">${esc(x.note)}</div>` : ""}</div></div>`).join("")}</div></div>` : ""}</div></div>
+    <div class="card col"><div class="colb ins">${insights(a)}</div></div>
+  </div>`;
+  $("#findings").scrollTop = fScroll;
+  bindAudit(c);
+}
+function paramCard(r, p) {
+  const rv = S.review, ov = rv.on ? rv.ov[r.param_id] : S.calls.find((x) => x.id === rv.id)?.overrides?.[r.param_id];
+  const res = ov?.result || r.result, mx = +p.max_score || 0;
+  const sc = ov ? (res === "met" ? mx : res === "partial" ? +ov.score || 0 : 0) : r.score;
+  return `<div class="prm ${ov ? "changed" : ""} ${rv.on ? "open" : ""}" data-pid="${r.param_id}">
+    <button class="prmh" type="button"><span class="dot ${res}"></span><span class="nm ell" title="${esc(p.parameter)}">${esc(p.parameter)}${p.fatal ? `<span class="fat">FATAL</span>` : ""}</span>
+      ${ov ? `<span class="chip blue" title="AI said ${RES[r.result]}">QA edited</span>` : ""}${r.missing ? `<span class="chip warn">Check</span>` : ""}<span class="chip ${RES_CHIP[res]}">${RES[res]}</span><span class="pt">${res === "na" ? 0 : num(sc)}/${num(mx)}</span></button>
+    <div class="prmb"><div>${esc(r.observation)}</div>
+      ${r.evidence_quote ? `<div class="ev">“${esc(r.evidence_quote)}” ${r.evidence_time ? `<button class="btn ghost sm" data-jump="${esc(r.evidence_time)}" style="padding:0 4px;color:var(--accent);font-style:normal">${esc(r.evidence_time)}</button>` : ""}</div>` : ""}
+      ${r.sop_reference ? `<div class="ref">SOP: ${esc(r.sop_reference)}</div>` : ""}${p.description ? `<div class="ref">Check: ${esc(p.description)}</div>` : ""}
+      ${ov && !rv.on ? `<div class="ref"><b>AI said:</b> ${RES[r.result]} (${num(r.score)})${ov.comment ? ` · <b>QA note:</b> ${esc(ov.comment)}` : ""}</div>` : ""}
+      ${rv.on ? `<div class="ovr"><select class="in" data-ov="result" aria-label="Result">${["met", "partial", "not_met", "na"].filter((x) => x !== "na" || p.na_allowed || res === "na").map((x) => `<option value="${x}" ${res === x ? "selected" : ""}>${x === "na" ? "N/A" : RES[x]}</option>`).join("")}</select>
+        <input class="in" type="number" step="0.5" min="0" max="${mx}" data-ov="score" value="${sc}" ${res === "partial" ? "" : "disabled"} aria-label="Marks">
+        <input class="in" data-ov="comment" placeholder="Why changed (optional)" value="${esc(ov?.comment || "")}" aria-label="QA comment"></div>` : ""}
+    </div></div>`;
+}
+function insights(a) {
+  if (!a.call_summary) return `<div class="empty small">Call insights appear after the audit</div>`;
+  const list = (xs) => (xs?.length ? `<ul>${xs.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : `<p class="muted">—</p>`);
+  const sent = { positive: "Positive", neutral: "Neutral", negative: "Negative" };
+  return `<h5>Customer intent</h5><p>${esc(a.customer_intent)}</p>
+    <h5>Call driver</h5><p>${esc(a.call_driver)}${a.sub_driver ? " › " + esc(a.sub_driver) : ""}</p>
+    <h5>Customer behaviour</h5><p>${esc(a.customer_behaviour)}</p>
+    <h5>Advisor behaviour</h5><p>${esc(a.advisor_behaviour)}</p>
+    <div class="good"><h5>Advisor strengths</h5>${list(a.advisor_strengths)}</div>
+    <div class="gap"><h5>Advisor gap</h5>${list(a.advisor_gaps)}</div>
+    <h5>Coaching tips</h5>${list(a.coaching_tips)}
+    <h5>Customer sentiment</h5><p>${sent[a.customer_sentiment_start] || "–"} → ${sent[a.customer_sentiment_end] || "–"}</p>
+    <h5>Resolution</h5><p>${esc(String(a.resolution_status || "").replace("_", " "))} · repeat-call risk <b>${esc(a.repeat_call_risk)}</b></p>
+    <h5>Root cause (RCA)</h5><p><span class="chip">${esc(a.root_cause_category)}</span> ${esc(a.root_cause_detail)}</p>
+    ${a.compliance_flags?.length ? `<div class="gap"><h5>Compliance flags</h5>${list(a.compliance_flags)}</div>` : ""}`;
+}
+function bindAudit(c) {
+  const ref = S.db.doc("calls/" + c.id);
+  $$(".sech").forEach((h) => (h.onclick = () => h.parentElement.classList.toggle("closed")));
+  $("#findings").addEventListener("click", (e) => {
+    const j = e.target.closest("[data-jump]"); if (j) { jumpTo(j.dataset.jump); return; }
+    const h = e.target.closest(".prmh"); if (h && !S.review.on) h.parentElement.classList.toggle("open");
+  });
+  $("#findings").addEventListener("change", (e) => {
+    const card = e.target.closest(".prm"); if (!card) return;
+    const pid = card.dataset.pid, r = c.audit.parameters.find((x) => x.param_id === pid), p = c.audit.scorecard.find((x) => x.id === pid);
+    const res = $("[data-ov=result]", card).value, mx = +p.max_score || 0;
+    const sc = res === "met" ? mx : res === "partial" ? Math.max(0, Math.min(mx, +$("[data-ov=score]", card).value || mx / 2)) : 0;
+    const com = $("[data-ov=comment]", card).value.trim();
+    if (res === r.result && sc === r.score && !com) delete S.review.ov[pid]; else S.review.ov[pid] = { result: res, score: sc, comment: com };
+    renderAudit(c);
+  });
+  const sw = $("#aSwap");
+  if (sw) sw.onclick = async () => {
+    const ids = [...new Set(S.review.turns.map((t) => String(t.speaker)))];
+    const cur = String(c.advisorSpeakerOverride ?? c.audit?.advisor_speaker ?? c.advisorSpeaker ?? "A");
+    const next = ids[(ids.indexOf(cur) + 1) % ids.length] ?? cur;
+    await ref.update({ advisorSpeakerOverride: next }).catch((e) => toast(dbErr(e), true));
+  };
+  const rvBtn = $("#aReview");
+  if (rvBtn) rvBtn.onclick = () => { S.review.on = !S.review.on; S.review.ov = JSON.parse(JSON.stringify(c.overrides || {})); renderAudit(c); };
+  const save = async (mode) => {
+    const name = $("#rvName").value.trim(); S.f.reviewer = name;
+    if (mode !== "draft" && !name) return toast("Enter the reviewer name.", true);
+    const s = scoreCall(c.audit.scorecard, c.audit.parameters, S.review.ov);
+    const upd = { overrides: S.review.ov, finalScore: s.score, fatal: s.fatal.length > 0, reviewer: name, reviewComments: $("#rvCom").value.trim() };
+    if (mode === "done") Object.assign(upd, { status: "Reviewed", reviewedAt: nowStr() });
+    if (mode === "dispute") Object.assign(upd, { status: "Disputed", reviewedAt: nowStr() });
+    try { await ref.update(upd); if (mode !== "draft") S.review.on = false; toast(mode === "done" ? "Review submitted" : mode === "dispute" ? "Marked as disputed" : "Draft saved"); renderAudit({ ...c, ...upd }); }
+    catch (e) { toast(dbErr(e), true); }
+  };
+  if ($("#rvSave")) { $("#rvSave").onclick = () => save("draft"); $("#rvDone").onclick = () => save("done"); $("#rvDisp").onclick = () => save("dispute"); }
+  const rerun = async () => { S.review.on = false; enqueue([c.id]); toast("Claude is auditing the call again"); };
+  if ($("#aRetry")) $("#aRetry").onclick = rerun;
+  if ($("#aRetry2")) $("#aRetry2").onclick = rerun;
+  if ($("#aRerun")) $("#aRerun").onclick = async () => { if (await ask("Run the AI audit again? Any QA edits on this call will be cleared.", "Re-audit")) rerun(); };
+  $("#aDel").onclick = async () => {
+    if (!(await ask(`Delete call ${c.callId} and its audit?`, "Delete", true))) return;
+    try { await S.db.doc("transcripts/" + c.id).delete(); await ref.delete(); location.hash = "audits"; toast("Deleted"); } catch (e) { toast(dbErr(e), true); }
+  };
+  $("#aEdit").onclick = () => editCall(c);
+  if ($("#aExport")) $("#aExport").onclick = () => exportReport(c);
+}
+function jumpTo(stamp) {
+  const [m, s] = stamp.split(":").map(Number), t = (m || 0) * 60 + (s || 0);
+  let best = null; $$(".turn").forEach((el) => { if (+el.dataset.start <= t + 1) best = el; }); best = best || $(".turn");
+  if (best) { best.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" }); best.classList.add("flash"); setTimeout(() => best.classList.remove("flash"), 1800); }
+}
+function editCall(c) {
+  const F = [["callId", "Call ID"], ["advisor", "Advisor"], ["teamLead", "Team lead"], ["caseId", "Case ID"], ["suborder", "Suborder"], ["callDate", "Call date and time"]];
+  modal(`<h3>Edit call details</h3><div class="grid g2">${F.map(([k, l]) => `<div><label class="f" for="e_${k}">${l}</label><input class="in" id="e_${k}" value="${esc(c[k] || "")}"></div>`).join("")}
+    <div style="grid-column:1/-1"><label class="f" for="e_proc">Process</label><select class="in" id="e_proc">${procOpts(c.processId, false)}</select><div class="small muted mt8">After changing the process, click Re-audit to apply its scorecard.</div></div></div>
+    <div class="row mt"><div class="sp"></div><button class="btn" data-close>Cancel</button><button class="btn pri" id="eSave">Save</button></div>`);
+  $("#eSave").onclick = async () => {
+    const d = Object.fromEntries(F.map(([k]) => [k, $("#e_" + k).value.trim()])); d.processId = $("#e_proc").value;
+    try { await S.db.doc("calls/" + c.id).update(d); closeModal(); toast("Saved"); } catch (e) { toast(dbErr(e), true); }
+  };
+}
+
+/* ===================== ADVISORS ===================== */
+PAGES.advisors = () => {
+  const pm = passMark();
+  const rows = Object.entries(groupBy(filtered(), (c) => c.advisor || "Unknown")).map(([adv, cs]) => {
+    const fails = []; cs.forEach((c) => (c.audit?.parameters || []).forEach((r) => { if (["not_met", "partial"].includes(finalRes(c, r))) fails.push(c.audit.scorecard.find((p) => p.id === r.param_id)?.parameter || r.param_id); }));
+    return { adv, n: cs.length, tl: cs.find((c) => c.teamLead)?.teamLead || "", fin: avg(cs.map((c) => c.finalScore)), ai: avg(cs.map((c) => c.aiScore)), sop: avg(cs.map((c) => c.sopCompliance)), fatal: cs.filter((c) => c.fatal).length, pass: (cs.filter((c) => (c.finalScore || 0) >= pm).length / cs.length) * 100, gaps: count(fails).slice(0, 3) };
+  }).sort((a, b) => (a.fin || 0) - (b.fin || 0));
+  $("#main").innerHTML = `<div class="head"><div><h1>Advisors</h1><p>Advisor-wise quality, lowest scores first</p></div>${filterBar()}</div>
+  <div class="card tw">${rows.length ? `<table class="t"><thead><tr><th>Advisor</th><th>Team lead</th><th class="num">Calls</th><th class="num">Avg final</th><th class="num">Avg AI</th><th class="num">SOP</th><th>Pass rate</th><th class="num">Fatal</th><th>Most missed</th><th></th></tr></thead><tbody>
+  ${rows.map((r) => `<tr><td><b>${esc(r.adv)}</b></td><td>${esc(r.tl || "—")}</td><td class="num">${r.n}</td><td class="num score ${scoreCls(r.fin)}">${num(r.fin)}</td><td class="num">${num(r.ai)}</td><td class="num">${num(r.sop)}%</td>
+    <td><div class="row" style="flex-wrap:nowrap"><div class="bar ${r.pass >= 80 ? "green" : r.pass >= 50 ? "amber" : "red"}" style="width:80px"><i style="width:${r.pass}%"></i></div><span class="small">${num(r.pass)}%</span></div></td>
+    <td class="num">${r.fatal ? `<span class="chip bad">${r.fatal}</span>` : 0}</td><td class="small">${r.gaps.map(([g, n]) => `${esc(g)} <span class="muted">(${n})</span>`).join("<br>") || "—"}</td>
+    <td><button class="btn sm" data-adv="${esc(r.adv)}">Calls</button></td></tr>`).join("")}</tbody></table>` : emptyBox("No audited calls yet")}</div>`;
+  bindFilters();
+  $$("[data-adv]").forEach((b) => (b.onclick = () => { S.f.adv = b.dataset.adv; location.hash = "audits"; }));
+};
+
+/* ===================== SOP KNOWLEDGE BASE ===================== */
+PAGES.sop = () => {
+  $("#main").innerHTML = `<div class="head"><div><h1>SOP Knowledge Base</h1><p>One process per call type or LOB, each with its SOP and audit scorecard</p></div><button class="btn pri" id="np">${ic.plus} New process</button></div>
+  <div class="grid g3">${S.processes.map((p) => `<a class="card pad" href="#process-${p.id}" style="color:inherit">
+    <div class="row"><h3 style="flex:1">${esc(p.name)}</h3>${p.lob ? `<span class="chip blue">${esc(p.lob)}</span>` : ""}</div>
+    <div class="sub" style="margin:4px 0 12px">${esc(p.description || "")}</div>
+    <div class="row small"><span class="chip ${p.sopChars ? "ok" : "warn"}">${p.sopChars ? `${(p.sopFiles || []).length || 1} SOP file(s)` : "No SOP"}</span>
+      <span class="chip ${p.scorecard?.length ? "ok" : "warn"}">${p.scorecard?.length ? p.scorecard.length + " parameters" : "No scorecard"}</span>
+      <span class="chip">${S.calls.filter((c) => c.processId === p.id).length} calls</span><span class="chip gray">v${p.version || 1}</span></div></a>`).join("") || `<div class="card" style="grid-column:1/-1">${emptyBox("No processes yet. Create one for each call type you audit, for example Wrong Product Received or Refund Status.")}</div>`}</div>`;
+  $("#np").onclick = () => processForm();
+};
+function processForm(p) {
+  modal(`<h3>${p ? "Edit process" : "New process"}</h3>
+    <label class="f" for="pName">Process name</label><input class="in" id="pName" value="${esc(p?.name || "")}" placeholder="e.g. Wrong Product Received">
+    <div class="grid g2 mt"><div><label class="f" for="pLob">LOB</label><input class="in" id="pLob" value="${esc(p?.lob || "")}" placeholder="e.g. IB Vernac BLR"></div><div><label class="f" for="pDesc">Short description</label><input class="in" id="pDesc" value="${esc(p?.description || "")}"></div></div>
+    <div class="row mt"><div class="sp"></div><button class="btn" data-close>Cancel</button><button class="btn pri" id="pSave">${p ? "Save" : "Create"}</button></div>`);
+  $("#pSave").onclick = async () => {
+    const name = $("#pName").value.trim(); if (!name) return toast("Enter a process name.", true);
+    const d = { name, lob: $("#pLob").value.trim(), description: $("#pDesc").value.trim(), updatedAt: nowStr() };
+    try {
+      if (p) await S.db.doc("processes/" + p.id).update(d);
+      else { const id = uid(); await S.db.doc("processes/" + id).set({ ...d, scorecard: [], sopFiles: [], sopChars: 0, version: 1, createdAt: nowStr() }); location.hash = "process-" + id; }
+      closeModal();
+    } catch (e) { toast(dbErr(e), true); }
+  };
+}
+PAGES.process = (id) => {
+  const p = S.processes.find((x) => x.id === id);
+  if (!p) { $("#main").innerHTML = `<div class="card">${emptyBox("Process not found", `<a class="btn" href="#sop">Back</a>`)}</div>`; return; }
+  const secs = Object.entries(groupBy(p.scorecard || [], "section"));
+  $("#main").innerHTML = `<div class="row mb"><a class="btn ghost sm" href="#sop">${ic.back} All processes</a></div>
+  <div class="head"><div><h1>${esc(p.name)}</h1><p>${esc([p.lob, p.description, "version " + (p.version || 1)].filter(Boolean).join(" · "))}</p></div><div class="row"><button class="btn" id="pEdit">Edit</button><button class="btn danger" id="pDel">${ic.trash} Delete</button></div></div>
+  <div class="grid g2">
+    <div class="card pad"><h3>1. SOP documents</h3><div class="sub">PDF, Word, Excel or text. Claude audits every call against this.</div>
+      <button class="drop mt" id="sDrop" type="button">${ic.doc}<b>Upload SOP files</b><span class="small muted">Adds to the existing SOP</span></button><input type="file" id="sFiles" multiple accept=".pdf,.docx,.xlsx,.xls,.txt,.md,.csv" hidden>
+      <div class="mt">${(p.sopFiles || []).map((f) => `<div class="row small" style="padding:3px 0"><b>${esc(f.name)}</b><span class="muted">${(f.chars || 0).toLocaleString()} characters · ${esc(f.at || "")}</span></div>`).join("") || `<div class="small muted">No SOP uploaded yet</div>`}</div>
+      <div class="row mt"><span class="small muted">${(p.sopChars || 0).toLocaleString()} characters of SOP text</span><div class="sp"></div><button class="btn sm" id="sView">${p.sopChars ? "View or edit text" : "Paste SOP text"}</button>${p.sopChars ? `<button class="btn sm danger" id="sClear">Clear</button>` : ""}</div>
+      <div class="small muted mt8">Scanned PDFs (photos of pages) have no readable text. Export them to Word or paste the text instead.</div>
+    </div>
+    <div class="card pad"><h3>2. Audit scorecard</h3><div class="sub">Parameters, marks and fatal flags. Upload your Excel or let Claude build it from the SOP.</div>
+      <button class="drop mt" id="cDrop" type="button">${ic.upload}<b>Upload scorecard (.xlsx)</b><span class="small muted">Replaces the current scorecard</span></button><input type="file" id="cFile" accept=".xlsx,.xls,.csv" hidden>
+      <div class="row mt"><button class="btn sm" id="cTpl">${ic.download} Download template</button><button class="btn sm" id="cGen" ${p.sopChars ? "" : "disabled title='Upload the SOP first'"}>${ic.spark} Build from SOP with Claude</button><div class="sp"></div>${p.scorecard?.length ? `<a class="btn sm pri" href="#scorecard-${p.id}">Edit ${p.scorecard.length} parameters</a>` : ""}</div>
+      ${secs.length ? `<div class="mt small">${secs.map(([s, xs]) => `<div class="row" style="padding:3px 0"><b style="flex:1">${esc(s)}</b><span class="muted">${xs.length} parameters · ${xs.reduce((a, x) => a + (+x.max_score || 0), 0)} marks${xs.some((x) => x.fatal) ? " · fatal" : ""}</span></div>`).join("")}</div>` : ""}
+    </div>
+  </div>
+  <div class="card pad mt row"><span class="chip ${p.scorecard?.length ? "ok" : "warn"}">${p.scorecard?.length ? "Scorecard ready" : "Scorecard needed"}</span><span class="chip ${p.sopChars ? "ok" : "warn"}">${p.sopChars ? "SOP loaded" : "SOP recommended"}</span><div class="sp"></div>
+    <button class="btn pri" id="pGo" ${p.scorecard?.length ? "" : "disabled"}>${ic.plus} Audit calls for this process</button></div>`;
+  $("#pEdit").onclick = () => processForm(p);
+  $("#pGo").onclick = () => { S.f.lastProc = p.id; location.hash = "calls"; };
+  $("#pDel").onclick = async () => {
+    if (!(await ask(`Delete process "${p.name}"? Its audited calls stay, but can't be re-audited.`, "Delete", true))) return;
+    try { await saveSop(p.id, ""); await S.db.doc("processes/" + p.id).delete(); location.hash = "sop"; } catch (e) { toast(dbErr(e), true); }
+  };
+  wireDrop($("#sDrop"), $("#sFiles"), async (files) => {
+    try {
+      toast("Reading files…");
+      let text = p.sopChars ? await loadSop(p.id) : "";
+      const list = [...(p.sopFiles || [])];
+      for (const f of files) { const t = await fileText(f); if (!t) throw new Error(`No readable text in ${f.name}. If it's a scanned PDF, export it as Word or paste the text.`); text += `\n\n===== ${f.name} =====\n${t}`; list.push({ name: f.name, chars: t.length, at: nowStr() }); }
+      await saveSop(p.id, text.trim());
+      await S.db.doc("processes/" + p.id).update({ sopFiles: list, sopChars: text.trim().length, version: (p.version || 1) + 1, updatedAt: nowStr() });
+      toast("SOP saved");
+    } catch (e) { toast(dbErr(e), true); }
+  });
+  wireDrop($("#cDrop"), $("#cFile"), async (files) => {
+    try { const params = await readScorecard(files[0]); await S.db.doc("processes/" + p.id).update({ scorecard: params, version: (p.version || 1) + 1, updatedAt: nowStr() }); toast(`${params.length} parameters loaded`); }
+    catch (e) { toast(dbErr(e), true); }
+  });
+  $("#cTpl").onclick = () => downloadTemplate();
+  $("#cGen").onclick = async (e) => {
+    if (p.scorecard?.length && !(await ask("Replace the current scorecard with one built by Claude from the SOP?", "Replace"))) return;
+    const b = e.currentTarget; b.disabled = true; b.textContent = "Claude is building the scorecard…";
+    try {
+      if (!S.sample) throw new Error("Claude is not available in this view.");
+      const sop = (await loadSop(p.id)).slice(0, 150000);
+      const out = await S.sample.json(`Create a call-quality audit scorecard for the e-commerce support process "${p.name}", based on the SOP below.
+Include 10-16 parameters across sections such as Opening, Verification, Process Compliance (the SOP-specific steps), Soft Skills, Closing and Critical (fatal) checks. Marks should total about 100 (fatal-only checks may have 0). Each description must say exactly what the auditor checks in the call.
+Reply with only a JSON array like: [{"section":"Opening","parameter":"Standard Greeting","description":"Greets with brand and own name in first 5 seconds","max_score":5,"fatal":false,"na_allowed":false}]
+
+=== SOP ===
+${sop}`, { cache: false });
+      if (!Array.isArray(out) || !out.length) throw new Error("Claude's reply could not be read. Try again.");
+      const params = out.filter((x) => x?.parameter).map((x, i) => ({ id: "p" + (i + 1), section: String(x.section || "General"), parameter: String(x.parameter), description: String(x.description || ""), max_score: +x.max_score || 0, fatal: !!x.fatal, na_allowed: !!x.na_allowed }));
+      await S.db.doc("processes/" + p.id).update({ scorecard: params, version: (p.version || 1) + 1, updatedAt: nowStr() });
+      toast("Scorecard built. Review it before auditing."); location.hash = "scorecard-" + p.id;
+    } catch (err) { toast(err.code === "rate_limited" ? "Your Claude usage limit was reached. Try again later." : dbErr(err), true); b.disabled = false; b.innerHTML = `${ic.spark} Build from SOP with Claude`; }
+  };
+  $("#sView").onclick = async () => {
+    const text = p.sopChars ? await loadSop(p.id) : "";
+    modal(`<h3>SOP text · ${esc(p.name)}</h3><textarea class="in" id="sTxt" style="min-height:55vh;font-size:12.5px">${esc(text)}</textarea>
+      <div class="row mt"><span class="small muted" id="sCount">${text.length.toLocaleString()} characters</span><div class="sp"></div><button class="btn" data-close>Close</button><button class="btn pri" id="sSave">Save</button></div>`, true);
+    $("#sTxt").addEventListener("input", (e) => ($("#sCount").textContent = e.target.value.length.toLocaleString() + " characters"));
+    $("#sSave").onclick = async () => {
+      const t = $("#sTxt").value.trim();
+      try { await saveSop(p.id, t); await S.db.doc("processes/" + p.id).update({ sopChars: t.length, sopFiles: p.sopFiles?.length ? p.sopFiles : t ? [{ name: "Pasted text", chars: t.length, at: nowStr() }] : [], version: (p.version || 1) + 1, updatedAt: nowStr() }); closeModal(); toast("SOP saved"); }
+      catch (e) { toast(dbErr(e), true); }
+    };
+  };
+  if ($("#sClear")) $("#sClear").onclick = async () => {
+    if (!(await ask("Remove all SOP text for this process?", "Remove", true))) return;
+    try { await saveSop(p.id, ""); await S.db.doc("processes/" + p.id).update({ sopChars: 0, sopFiles: [], updatedAt: nowStr() }); } catch (e) { toast(dbErr(e), true); }
+  };
+};
+const HDR = { section: ["section", "category", "group", "bucket"], parameter: ["parameter", "parameters", "attribute", "question", "checkpoint", "sub parameter"], description: ["description", "definition", "guideline", "guidelines", "what to check", "criteria", "what the ai should check"], max_score: ["weightage", "weight", "max score", "score", "marks", "points", "max"], fatal: ["fatal", "critical", "fatal (y/n)"], na_allowed: ["na allowed", "na", "n/a allowed", "na allowed (y/n)", "na ok"] };
+async function readScorecard(file) {
+  await loadScript(LIB.xlsx);
+  const wb = window.XLSX.read(await file.arrayBuffer());
+  const rows = window.XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: "" });
+  const match = (h) => { h = String(h).trim().toLowerCase().replace(/\s+/g, " "); for (const [k, al] of Object.entries(HDR)) if (al.includes(h)) return k; for (const [k, al] of Object.entries(HDR)) if (al.some((a) => a.length > 3 && h.includes(a))) return k; return null; };
+  let hi = -1, map = {};
+  for (let i = 0; i < Math.min(15, rows.length); i++) { const m = {}; rows[i].forEach((c, j) => { const k = match(c); if (k && !(k in m)) m[k] = j; }); if ("parameter" in m) { hi = i; map = m; break; } }
+  if (hi < 0) throw new Error("No 'Parameter' column found. Download the template to see the format.");
+  const yes = (v) => ["y", "yes", "true", "1", "fatal"].includes(String(v).trim().toLowerCase());
+  let last = "General"; const out = [];
+  rows.slice(hi + 1).forEach((r) => {
+    const g = (k) => (k in map ? r[map[k]] : ""); const prm = String(g("parameter")).trim(); if (!prm) return;
+    const sec = String(g("section")).trim() || last; last = sec;
+    out.push({ id: "p" + (out.length + 1), section: sec, parameter: prm, description: String(g("description")).trim(), max_score: g("max_score") === "" ? 5 : +g("max_score") || 0, fatal: yes(g("fatal")), na_allowed: "na_allowed" in map ? yes(g("na_allowed")) : true });
+  });
+  if (!out.length) throw new Error("No parameters found under the header row.");
+  return out;
+}
+const TEMPLATE = [
+  ["Opening", "Standard Greeting & Self Introduction", "Greets with brand name and own name within the first 5 seconds", 5, "N", "N"],
+  ["Opening", "Order / Customer Verification", "Verifies order ID, registered mobile or name before sharing order details", 8, "Y", "Y"],
+  ["Process Compliance", "Probing & Issue Identification", "Asks relevant questions to understand the exact issue", 8, "N", "N"],
+  ["Process Compliance", "Correct Resolution as per SOP", "Gives the resolution exactly as the SOP says for this issue", 15, "Y", "N"],
+  ["Process Compliance", "Correct Escalation / Disposition", "Raises the right ticket or escalation and tags the correct disposition", 7, "N", "Y"],
+  ["Process Compliance", "TAT Communication", "Shares the correct refund, replacement or resolution timeline", 8, "N", "Y"],
+  ["Soft Skills", "Empathy & Apology", "Acknowledges the inconvenience and apologises where needed", 6, "N", "N"],
+  ["Soft Skills", "Active Listening", "Does not interrupt or make the customer repeat information", 5, "N", "N"],
+  ["Soft Skills", "Hold Etiquette", "Asks permission before hold, thanks after hold, hold under 2 minutes", 5, "N", "Y"],
+  ["Soft Skills", "Tone & Professionalism", "Polite and confident, matches the customer's language, no jargon", 6, "N", "N"],
+  ["Closing", "Summary & Further Assistance", "Summarises the resolution and offers further help", 5, "N", "N"],
+  ["Closing", "Standard Closing", "Closes with the brand closing script and thanks the customer", 5, "N", "N"],
+  ["Critical", "Rude / Unprofessional Behaviour", "Any rude, sarcastic or abusive behaviour is a fail", 0, "Y", "N"],
+  ["Critical", "Wrong / Misleading Information", "Shares incorrect information or a false commitment", 0, "Y", "N"],
+];
+async function saveFile(filename, data) {
+  if (!S.downloads) return toast("Downloads are not available in this view.", true);
+  try { await S.downloads.save({ filename, data }); } catch (e) { if (e?.code !== "declined") toast("Could not save the file: " + (e?.message || e), true); }
+}
+async function downloadTemplate(rows = TEMPLATE, name = "QA_Scorecard_Template.xlsx") {
+  await loadScript(LIB.xlsx); const X = window.XLSX;
+  const ws = X.utils.aoa_to_sheet([["Section", "Parameter", "Description", "Weightage", "Fatal (Y/N)", "NA Allowed (Y/N)"], ...rows]);
+  ws["!cols"] = [{ wch: 20 }, { wch: 38 }, { wch: 62 }, { wch: 11 }, { wch: 11 }, { wch: 16 }];
+  const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, "Scorecard");
+  saveFile(name, new Blob([X.write(wb, { type: "array", bookType: "xlsx" })]));
+}
+
+/* ===================== SCORECARD EDITOR ===================== */
+PAGES.scorecard = (id) => {
+  if (!S.processes.length) { $("#main").innerHTML = `<div class="head"><div><h1>QA Scorecards</h1></div></div>${setupGuide()}`; return; }
+  const p = S.processes.find((x) => x.id === id) || S.processes[0];
+  let rows = JSON.parse(JSON.stringify(p.scorecard || []));
+  $("#main").innerHTML = `<div class="head"><div><h1>QA Scorecards</h1><p>Edit parameters, marks and fatal flags. Changes apply to new audits.</p></div><div class="filters"><select class="in" id="scProc" aria-label="Process">${procOpts(p.id, false)}</select></div></div>
+  <div class="card"><div class="pad row"><b id="scTot" style="font-variant-numeric:tabular-nums"></b><div class="sp"></div>
+    <button class="btn sm" id="scDl">${ic.download} Download .xlsx</button><a class="btn sm" href="#process-${p.id}">${ic.upload} Upload or build</a>
+    <button class="btn sm" id="scAdd">${ic.plus} Add parameter</button><button class="btn sm pri" id="scSave">Save scorecard</button></div>
+    <div class="tw"><table class="t sct"><thead><tr><th style="width:150px">Section</th><th style="width:230px">Parameter</th><th>What Claude should check</th><th style="width:80px">Marks</th><th>Fatal</th><th>NA ok</th><th></th></tr></thead><tbody id="scBody"></tbody></table></div>
+    <div id="scEmpty"></div></div>`;
+  const draw = () => {
+    $("#scBody").innerHTML = rows.map((r, i) => `<tr data-i="${i}"><td><input class="in" data-k="section" value="${esc(r.section)}" aria-label="Section"></td><td><input class="in" data-k="parameter" value="${esc(r.parameter)}" aria-label="Parameter"></td>
+      <td><textarea class="in" data-k="description" rows="2" style="min-height:44px" aria-label="Description">${esc(r.description)}</textarea></td><td><input class="in" type="number" min="0" step="0.5" data-k="max_score" value="${r.max_score}" aria-label="Marks"></td>
+      <td style="text-align:center"><input type="checkbox" data-k="fatal" ${r.fatal ? "checked" : ""} aria-label="Fatal"></td><td style="text-align:center"><input type="checkbox" data-k="na_allowed" ${r.na_allowed ? "checked" : ""} aria-label="NA allowed"></td>
+      <td style="white-space:nowrap"><button class="btn sm ghost" data-mv="-1" aria-label="Move up">↑</button><button class="btn sm ghost" data-mv="1" aria-label="Move down">↓</button><button class="btn sm ghost danger" data-rm aria-label="Remove">${ic.trash}</button></td></tr>`).join("");
+    tot(); $("#scEmpty").innerHTML = rows.length ? "" : emptyBox("No parameters yet. Upload your Excel scorecard, build one from the SOP, or add rows here.");
+  };
+  const tot = () => ($("#scTot").textContent = `${rows.length} parameters · ${rows.reduce((a, r) => a + (+r.max_score || 0), 0)} total marks`);
+  draw();
+  $("#scProc").onchange = (e) => (location.hash = "scorecard-" + e.target.value);
+  $("#scBody").addEventListener("input", (e) => { const tr = e.target.closest("tr"), k = e.target.dataset.k; if (!k) return; rows[+tr.dataset.i][k] = e.target.type === "checkbox" ? e.target.checked : k === "max_score" ? +e.target.value : e.target.value; if (k === "max_score") tot(); });
+  $("#scBody").addEventListener("click", (e) => {
+    const tr = e.target.closest("tr"); if (!tr) return; const i = +tr.dataset.i;
+    if (e.target.closest("[data-rm]")) { rows.splice(i, 1); draw(); }
+    const mv = e.target.closest("[data-mv]"); if (mv) { const j = i + +mv.dataset.mv; if (j >= 0 && j < rows.length) { [rows[i], rows[j]] = [rows[j], rows[i]]; draw(); } }
+  });
+  $("#scAdd").onclick = () => { rows.push({ id: "", section: rows.at(-1)?.section || "General", parameter: "", description: "", max_score: 5, fatal: false, na_allowed: false }); draw(); $("#scBody tr:last-child [data-k=parameter]").focus(); };
+  $("#scDl").onclick = () => downloadTemplate(rows.map((r) => [r.section, r.parameter, r.description, r.max_score, r.fatal ? "Y" : "N", r.na_allowed ? "Y" : "N"]), p.name.replace(/[^\w]+/g, "_") + "_scorecard.xlsx");
+  $("#scSave").onclick = async () => {
+    const clean = rows.filter((r) => String(r.parameter).trim());
+    const seen = new Set(); clean.forEach((r) => { if (!r.id || seen.has(r.id)) r.id = "p" + uid().slice(-5); seen.add(r.id); r.max_score = +r.max_score || 0; });
+    try { await S.db.doc("processes/" + p.id).update({ scorecard: clean, version: (p.version || 1) + 1, updatedAt: nowStr() }); rows = clean; draw(); toast("Scorecard saved"); } catch (e) { toast(dbErr(e), true); }
+  };
+};
+
+/* ===================== RCA ===================== */
+PAGES.rca = () => {
+  const calls = filtered(), n = calls.length;
+  const g = (k) => count(calls.map((c) => c.audit?.[k] || "Unknown")).map(([l, v]) => ({ label: l, value: (v / n) * 100 }));
+  const flags = calls.flatMap((c) => (c.audit?.compliance_flags || []).map((f) => ({ c, f })));
+  const det = groupBy(calls, (c) => c.audit?.root_cause_category || "Unknown");
+  $("#main").innerHTML = `<div class="head"><div><h1>Root Cause Analysis</h1><p>Why customers call and what caused it · ${n} audited calls</p></div>${filterBar()}</div>
+  ${!n ? `<div class="card">${emptyBox("No audited calls yet")}</div>` : `
+  <div class="grid g2">
+    <div class="card pad"><h3>Root cause category</h3><div class="sub">Advisor, process, seller, logistics…</div><div class="mt">${bars(g("root_cause_category"))}</div></div>
+    <div class="card pad"><h3>Call drivers</h3><div class="mt">${bars(g("call_driver"))}</div></div>
+    <div class="card pad"><h3>Driver › sub-driver</h3><div class="mt">${bars(count(calls.map((c) => `${c.audit?.call_driver || "Unknown"} › ${c.audit?.sub_driver || "-"}`)).slice(0, 12).map(([l, v]) => ({ label: l, value: (v / n) * 100 })))}</div></div>
+    <div class="card pad"><h3>Resolution and repeat-call risk</h3><div class="mt">${bars(g("resolution_status").map((x) => ({ ...x, label: x.label.replace("_", " ") })))}</div><div class="mt">${bars(g("repeat_call_risk").map((x) => ({ ...x, color: x.label === "high" ? "red" : x.label === "medium" ? "amber" : "green" })))}</div></div>
+    <div class="card pad"><h3>Customer sentiment, start → end</h3><div class="mt">${bars(count(calls.map((c) => `${c.audit?.customer_sentiment_start || "?"} → ${c.audit?.customer_sentiment_end || "?"}`)).map(([l, v]) => ({ label: l, value: (v / n) * 100 })))}</div></div>
+    <div class="card pad"><h3>Compliance flags</h3><div class="mt">${flags.length ? flags.slice(0, 30).map((x) => `<div class="small" style="padding:6px 0;border-bottom:1px dashed var(--line-2)"><a href="#audit-${x.c.id}"><b>${esc(x.c.callId)}</b></a> · ${esc(x.c.advisor || "")}: ${esc(x.f)}</div>`).join("") : `<div class="small muted">No compliance flags</div>`}</div></div>
+  </div>
+  <div class="card pad mt"><h3>Root cause details</h3><div class="grid g3 mt">${Object.entries(det).map(([k, cs]) => `<div style="min-width:0"><b>${esc(k)}</b>${cs.slice(0, 8).map((c) => `<div class="small" style="padding:4px 0"><a href="#audit-${c.id}">${esc(c.callId)}</a>: ${esc(c.audit?.root_cause_detail || "")}</div>`).join("")}</div>`).join("")}</div></div>`}`;
+  bindFilters();
+};
+
+/* ===================== COACHING ===================== */
+PAGES.coaching = () => {
+  const pm = passMark();
+  const rows = Object.entries(groupBy(filtered(), (c) => c.advisor || "Unknown")).map(([adv, cs]) => {
+    const fails = []; cs.forEach((c) => (c.audit?.parameters || []).forEach((r) => { if (["not_met", "partial"].includes(finalRes(c, r))) fails.push(c.audit.scorecard.find((p) => p.id === r.param_id)?.parameter || r.param_id); }));
+    return { adv, cs, a: avg(cs.map((c) => c.finalScore)), focus: count(fails).slice(0, 5), gaps: [...new Set(cs.flatMap((c) => c.audit?.advisor_gaps || []))].slice(0, 5), tips: [...new Set(cs.flatMap((c) => c.audit?.coaching_tips || []))].slice(0, 5) };
+  }).sort((a, b) => (a.a || 0) - (b.a || 0));
+  $("#main").innerHTML = `<div class="head"><div><h1>Coaching</h1><p>Focus areas and coaching points for each advisor, from their audits</p></div>${filterBar()}</div>
+  ${rows.length ? `<div class="grid g2">${rows.map((r, i) => `<div class="card pad">
+    <div class="row"><h3 style="flex:1">${esc(r.adv)}</h3><span class="small muted">${r.cs.length} calls</span><span class="score ${scoreCls(r.a)}" style="font-size:18px">${num(r.a)}</span></div>
+    <div class="ins"><h5>Focus parameters (times missed)</h5>${bars(r.focus.map(([l, v]) => ({ label: l, value: v, color: "amber" })), { max: 0, suffix: "" })}
+    <div class="gap"><h5>Recent gaps</h5>${r.gaps.length ? `<ul>${r.gaps.map((g) => `<li>${esc(g)}</li>`).join("")}</ul>` : "<p class='muted'>—</p>"}</div>
+    <h5>Coaching points</h5>${r.tips.length ? `<ul>${r.tips.map((g) => `<li>${esc(g)}</li>`).join("")}</ul>` : "<p class='muted'>—</p>"}
+    <h5>Calls to use in the session</h5><div class="row">${r.cs.slice(0, 8).map((c) => `<a class="chip ${c.fatal ? "bad" : (c.finalScore || 0) >= pm ? "ok" : "warn"}" href="#audit-${c.id}">${esc(c.callId)} · ${num(c.finalScore)}</a>`).join("")}</div></div>
+    <div class="row mt"><button class="btn sm" data-copy="${i}">${ic.copy} Copy coaching note</button></div></div>`).join("")}</div>` : `<div class="card">${emptyBox("No audited calls yet")}</div>`}`;
+  bindFilters();
+  $$("[data-copy]").forEach((b) => (b.onclick = () => {
+    const r = rows[+b.dataset.copy];
+    copyText(`Coaching note: ${r.adv}\nCalls audited: ${r.cs.length} | Average score: ${num(r.a)}\n\nFocus areas:\n${r.focus.map(([l, v]) => `- ${l} (missed ${v} times)`).join("\n")}\n\nCoaching points:\n${r.tips.map((t) => "- " + t).join("\n")}\n\nReference calls: ${r.cs.slice(0, 5).map((c) => c.callId).join(", ")}`, b);
+  }));
+};
+
+/* ===================== REPORTS / EXPORTS ===================== */
+PAGES.reports = () => {
+  const rows = filtered().filter((c) => !S.f.rstatus || c.status === S.f.rstatus);
+  $("#main").innerHTML = `<div class="head"><div><h1>Reports</h1><p>Export audits to Excel or download a single-call report</p></div>
+    ${filterBar(`<select class="in" data-f="rstatus" aria-label="Status"><option value="">Pending + reviewed</option>${["Pending", "Reviewed", "Disputed"].map((s) => `<option value="${s}" ${S.f.rstatus === s ? "selected" : ""}>${s}</option>`).join("")}</select>`)}</div>
+  <div class="grid g4">${kpi("Calls in report", rows.length)}${kpi("Avg final score", num(avg(rows.map((c) => c.finalScore))), "", "score")}${kpi("Avg SOP compliance", num(avg(rows.map((c) => c.sopCompliance))) + "%")}${kpi("Fatal calls", rows.filter((c) => c.fatal).length)}</div>
+  <div class="card pad mt row"><div style="flex:1;min-width:220px"><h3>Audit export (.xlsx)</h3><div class="sub">Sheet 1: one row per call with scores, drivers, RCA and gaps. Sheet 2: every parameter result, AI vs QA.</div></div><button class="btn pri" id="rX" ${rows.length ? "" : "disabled"}>${ic.download} Download Excel</button></div>
+  <div class="card mt tw">${rows.length ? `<table class="t"><thead><tr><th>Call ID</th><th>Advisor</th><th>Process</th><th>Date</th><th class="num">Final</th><th>Status</th><th>Report</th></tr></thead><tbody>
+    ${rows.slice(0, 300).map((c) => `<tr><td><a href="#audit-${c.id}"><b>${esc(c.callId)}</b></a></td><td>${esc(c.advisor)}</td><td>${esc(pName(c.processId))}</td><td class="small">${esc(c.callDate)}</td><td class="num score ${scoreCls(c.finalScore)}">${num(c.finalScore)}</td><td>${statusChip(c.status)}</td><td><button class="btn sm" data-rep="${c.id}">${ic.download} Report</button></td></tr>`).join("")}</tbody></table>` : emptyBox("No audits match these filters")}</div>`;
+  bindFilters();
+  $("#rX").onclick = () => exportExcel(rows);
+  $$("[data-rep]").forEach((b) => (b.onclick = () => exportReport(S.calls.find((c) => c.id === b.dataset.rep))));
+};
+async function exportExcel(rows) {
+  await loadScript(LIB.xlsx); const X = window.XLSX;
+  const A = rows.map((c) => { const a = c.audit || {}; const s = callScore(c); return { "Call ID": c.callId, Process: pName(c.processId), Advisor: c.advisor, "Team Lead": c.teamLead, Case: c.caseId, Suborder: c.suborder, "Call Date": c.callDate, Status: c.status, "AI Score": c.aiScore, "Final Score": c.finalScore, "SOP Compliance %": c.sopCompliance, Fatal: c.fatal ? "Yes" : "No", "Fatal Parameters": (s?.fatal || []).join(", "), "Call Driver": a.call_driver, "Sub Driver": a.sub_driver, "Root Cause": a.root_cause_category, "Root Cause Detail": a.root_cause_detail, Resolution: a.resolution_status, "Sentiment Start": a.customer_sentiment_start, "Sentiment End": a.customer_sentiment_end, "Repeat Call Risk": a.repeat_call_risk, Summary: a.call_summary, "Advisor Gaps": (a.advisor_gaps || []).join("; "), "Coaching Tips": (a.coaching_tips || []).join("; "), "Compliance Flags": (a.compliance_flags || []).join("; "), Reviewer: c.reviewer, "Review Comments": c.reviewComments, "Audited At": c.auditedAt, "Reviewed At": c.reviewedAt }; });
+  const B = rows.flatMap((c) => (c.audit?.parameters || []).map((r) => { const p = c.audit.scorecard.find((x) => x.id === r.param_id) || {}; const ov = c.overrides?.[r.param_id]; return { "Call ID": c.callId, Advisor: c.advisor, Process: pName(c.processId), Section: p.section, Parameter: p.parameter, Max: p.max_score, Fatal: p.fatal ? "Y" : "N", "AI Result": RES[r.result], "AI Score": r.score, "Final Result": RES[ov?.result || r.result], "Final Score": ov ? (ov.result === "met" ? p.max_score : ov.result === "partial" ? ov.score : 0) : r.score, "Changed by QA": ov ? "Yes" : "No", "QA Comment": ov?.comment || "", Observation: r.observation, Evidence: r.evidence_quote, Time: r.evidence_time, "SOP Ref": r.sop_reference }; }));
+  const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, X.utils.json_to_sheet(A), "Audit Summary"); X.utils.book_append_sheet(wb, X.utils.json_to_sheet(B), "Parameter Level");
+  saveFile(`QA_Audit_Report_${nowStr().slice(0, 10)}.xlsx`, new Blob([X.write(wb, { type: "array", bookType: "xlsx" })]));
+}
+async function exportReport(c) {
+  const a = c.audit || {}; const s = callScore(c);
+  const t = await S.db.doc("transcripts/" + c.id).get().then((d) => d.data()?.turns || []).catch(() => []);
+  const adv = String(c.advisorSpeakerOverride ?? a.advisor_speaker ?? "A");
+  const li = (xs) => (xs || []).map((x) => `<li>${esc(x)}</li>`).join("") || "<li>—</li>";
+  let sec = null;
+  const rows = (a.parameters || []).map((r) => { const p = a.scorecard.find((x) => x.id === r.param_id) || {}; const ov = c.overrides?.[r.param_id]; const res = ov?.result || r.result; const sc = ov ? (res === "met" ? p.max_score : res === "partial" ? ov.score : 0) : r.score;
+    const head = p.section !== sec ? ((sec = p.section), `<tr class="sec"><td colspan="4">${esc(sec)}</td></tr>`) : "";
+    return head + `<tr><td><b>${esc(p.parameter)}</b>${p.fatal ? " <span class=fat>FATAL</span>" : ""}<div class=obs>${esc(r.observation)}</div>${r.evidence_quote ? `<div class=ev>“${esc(r.evidence_quote)}” ${esc(r.evidence_time)}</div>` : ""}${ov?.comment ? `<div class=ev>QA note: ${esc(ov.comment)}</div>` : ""}</td><td class="${{ met: "ok", partial: "warn", not_met: "bad" }[res] || "na"}">${RES[res] === "na" ? "N/A" : RES[res]}</td><td>${num(sc)} / ${num(p.max_score)}</td><td>${esc(r.sop_reference)}</td></tr>`; }).join("");
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>Audit ${esc(c.callId)}</title><style>
+body{font-family:Inter,"Noto Sans Devanagari",Segoe UI,Arial,sans-serif;color:#0f172a;margin:32px;font-size:13px}h1{font-size:20px;margin:0}h2{font-size:15px;margin:22px 0 8px;border-bottom:2px solid #e2e8f0;padding-bottom:4px}
+.meta{color:#64748b;margin:4px 0 14px}.k{display:flex;gap:12px;margin:12px 0}.k div{border:1px solid #e2e8f0;border-radius:8px;padding:10px 16px}.k b{display:block;font-size:22px;color:#c2410c}.k span{font-size:11px;color:#64748b;text-transform:uppercase}
+table{width:100%;border-collapse:collapse}td,th{border:1px solid #e2e8f0;padding:6px 8px;vertical-align:top;text-align:left}th{background:#f1f5f9}tr.sec td{background:#eef3ff;font-weight:700;color:#1d4ed8}
+.ok{color:#15803d;font-weight:600}.warn{color:#b45309;font-weight:600}.bad{color:#b91c1c;font-weight:600}.na{color:#64748b}.obs{margin-top:3px;color:#334155}.ev{color:#64748b;font-style:italic;margin-top:3px}.fat{background:#fee2e2;color:#b91c1c;font-size:10px;padding:1px 5px;border-radius:4px}
+.box{background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px 14px;line-height:1.6}.A{color:#2457e6;font-weight:700;font-size:11px}.C{color:#64748b;font-weight:700;font-size:11px}.g{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media print{body{margin:12px}}</style></head><body>
+<h1>Call Audit Report · ${esc(c.callId)}</h1><div class="meta">${esc(pName(c.processId))} · Advisor ${esc(c.advisor || "-")} · Team lead ${esc(c.teamLead || "-")} · Case ${esc(c.caseId || "-")} · Suborder ${esc(c.suborder || "-")} · ${esc(c.callDate)} · Status ${esc(c.status)}</div>
+<div class="k"><div><span>AI Score</span><b>${num(c.aiScore)}</b></div><div><span>Final Score</span><b>${num(c.finalScore)}</b></div><div><span>SOP Compliance</span><b>${c.sopCompliance != null ? num(c.sopCompliance) + "%" : "–"}</b></div><div><span>Fatal</span><b style="color:${c.fatal ? "#b91c1c" : "#15803d"}">${c.fatal ? "Yes" : "No"}</b></div></div>
+${s?.fatal.length ? `<p class="bad">Fatal parameters: ${esc(s.fatal.join(", "))}</p>` : ""}<div class="box">${esc(a.call_summary)}</div>
+<div class="g"><div><h2>Call insights</h2><table><tr><th>Customer intent</th><td>${esc(a.customer_intent)}</td></tr><tr><th>Call driver</th><td>${esc(a.call_driver)} › ${esc(a.sub_driver)}</td></tr><tr><th>Root cause</th><td>${esc(a.root_cause_category)}: ${esc(a.root_cause_detail)}</td></tr><tr><th>Resolution</th><td>${esc(String(a.resolution_status || "").replace("_", " "))}</td></tr><tr><th>Sentiment</th><td>${esc(a.customer_sentiment_start)} → ${esc(a.customer_sentiment_end)}</td></tr><tr><th>Repeat call risk</th><td>${esc(a.repeat_call_risk)}</td></tr></table></div>
+<div><h2>Coaching</h2><b>Strengths</b><ul>${li(a.advisor_strengths)}</ul><b>Gaps</b><ul>${li(a.advisor_gaps)}</ul><b>Coaching tips</b><ul>${li(a.coaching_tips)}</ul></div></div>
+${a.compliance_flags?.length ? `<h2>Compliance flags</h2><ul>${li(a.compliance_flags)}</ul>` : ""}
+<h2>Parameter scores</h2><table><tr><th>Parameter</th><th>Result</th><th>Score</th><th>SOP reference</th></tr>${rows}</table>
+<h2>SOP compliance checklist</h2><table><tr><th>SOP step</th><th>Status</th><th>Note</th></tr>${(a.sop_steps || []).map((x) => `<tr><td>${esc(x.step)}</td><td class="${{ followed: "ok", not_followed: "bad" }[x.status] || "na"}">${esc(x.status.replace("_", " "))}</td><td>${esc(x.note)}</td></tr>`).join("")}</table>
+${c.reviewedAt ? `<h2>QA review</h2><div class="box">Reviewed by ${esc(c.reviewer)} on ${esc(c.reviewedAt)}<br>${esc(c.reviewComments)}</div>` : ""}
+<h2>Transcript</h2>${t.map((x) => `<p><span class="${String(x.speaker) === adv ? "A" : "C"}">${String(x.speaker) === adv ? "ADVISOR" : "CUSTOMER"} ${fmtT(x.start)}</span> ${esc(x.text)}</p>`).join("")}
+<p class="meta">Open this file in a browser and press Ctrl+P to save it as PDF.</p></body></html>`;
+  saveFile(`Audit_${String(c.callId).replace(/[^\w-]+/g, "_")}.html`, html);
+}
+
+/* ===================== CALIBRATION ===================== */
+PAGES.calibration = () => {
+  const calls = filtered().filter((c) => ["Reviewed", "Disputed"].includes(c.status));
+  const per = {}; let ag = 0, tot = 0;
+  const rows = calls.map((c) => { let ch = 0; (c.audit?.parameters || []).forEach((r) => { const k = c.audit.scorecard.find((p) => p.id === r.param_id)?.parameter || r.param_id; const same = finalRes(c, r) === r.result; per[k] = per[k] || { a: 0, t: 0 }; per[k].t++; per[k].a += same; ag += same; tot++; ch += !same; }); return { c, ch, d: (c.finalScore || 0) - (c.aiScore || 0) }; }).sort((a, b) => Math.abs(b.d) - Math.abs(a.d));
+  $("#main").innerHTML = `<div class="head"><div><h1>AI Calibration</h1><p>How often QA reviewers agree with Claude. Use it to sharpen parameter descriptions.</p></div>${filterBar()}</div>
+  ${!calls.length ? `<div class="card">${emptyBox("No reviewed calls yet. Open an audit, click Review, then Submit review.")}</div>` : `
+  <div class="grid g3">${kpi("Reviewed calls", calls.length)}${kpi("Parameter agreement", num((ag / tot) * 100) + "%", "Claude's result = QA final result")}${kpi("Avg score gap", num(avg(rows.map((r) => Math.abs(r.d)))), "Points between final and AI score")}</div>
+  <div class="grid g2 mt">
+    <div class="card pad"><h3>Agreement by parameter</h3><div class="sub">Low agreement means that parameter's description needs to be more specific</div><div class="mt">${bars(Object.entries(per).map(([k, v]) => ({ label: `${k} (${v.t})`, value: (v.a / v.t) * 100 })).sort((a, b) => a.value - b.value).map((x) => ({ ...x, color: x.value < 70 ? "red" : x.value < 90 ? "amber" : "green" })))}</div></div>
+    <div class="card tw"><div class="pad"><h3>Biggest differences</h3></div><table class="t"><thead><tr><th>Call</th><th>Advisor</th><th class="num">AI</th><th class="num">Final</th><th class="num">Diff</th><th class="num">Changed</th><th>Reviewer</th></tr></thead><tbody>
+      ${rows.slice(0, 40).map((r) => `<tr class="go" data-id="${r.c.id}"><td><b>${esc(r.c.callId)}</b></td><td>${esc(r.c.advisor)}</td><td class="num">${num(r.c.aiScore)}</td><td class="num">${num(r.c.finalScore)}</td><td class="num ${r.d ? "score" : ""}">${r.d > 0 ? "+" : ""}${num(r.d)}</td><td class="num">${r.ch}</td><td>${esc(r.c.reviewer)}</td></tr>`).join("")}</tbody></table></div>
+  </div>`}`;
+  bindFilters();
+  $$("tr.go").forEach((tr) => tr.addEventListener("click", () => (location.hash = "audit-" + tr.dataset.id)));
+};
+
+/* ===================== SETTINGS ===================== */
+PAGES.setup = () => {
+  const s = S.settings;
+  const hasSample = S.processes.some((p) => p.sample);
+  $("#main").innerHTML = `<div class="head"><div><h1>Settings</h1><p>Scoring rules and sample data</p></div></div>
+  <div class="grid g2">
+    <div class="card pad"><h3>Scoring</h3>
+      <label class="f mt" for="stCo">Company or team name</label><input class="in" id="stCo" value="${esc(s.company || "")}">
+      <div class="grid g2 mt"><div><label class="f" for="stPass">Pass mark (%)</label><input class="in" type="number" id="stPass" value="${esc(s.passMark)}"></div>
+      <div><label class="f" for="stFatal">When a fatal parameter fails</label><select class="in" id="stFatal"><option value="1" ${s.fatalZero !== false ? "selected" : ""}>Score becomes 0</option><option value="0" ${s.fatalZero === false ? "selected" : ""}>Flag only, keep the score</option></select></div></div>
+      <div class="row mt"><button class="btn pri" id="stSave">Save settings</button></div></div>
+    <div class="card pad"><h3>How auditing works</h3><div class="small" style="line-height:1.6">
+      <p style="margin:0 0 8px">Claude runs each audit on the Claude account of whoever clicks <b>Audit with Claude</b>. There are no API keys or extra charges; each audit counts toward that person's normal Claude usage, like a long message.</p>
+      <p style="margin:0 0 8px">The first audit asks for permission to use Claude. Choose Allow.</p>
+      <p style="margin:0">Processes, scorecards, SOPs and audits are saved here and shared with everyone you share this tool with.</p></div></div>
+    <div class="card pad"><h3>Sample data</h3><div class="sub">Adds a sample process with 12 audited calls so you can explore every page. Sample items are marked and can be removed in one click.</div>
+      <div class="row mt"><button class="btn" id="stSample" ${hasSample ? "disabled" : ""}>${ic.spark} Load sample data</button>${hasSample ? `<button class="btn danger" id="stUnsample">${ic.trash} Remove sample data</button>` : ""}</div></div>
+  </div>`;
+  $("#stSave").onclick = async () => {
+    const v = { company: $("#stCo").value.trim() || "E-Commerce AI", passMark: +$("#stPass").value || 85, fatalZero: $("#stFatal").value === "1" };
+    try { await S.db.doc("meta/settings").set(v); S.settings = { ...S.settings, ...v }; toast("Settings saved"); } catch (e) { toast(dbErr(e), true); }
+  };
+  if ($("#stSample")) $("#stSample").onclick = async (e) => { e.currentTarget.disabled = true; try { await loadSample(); toast("Sample data added"); location.hash = "dashboard"; } catch (err) { toast(dbErr(err), true); } };
+  if ($("#stUnsample")) $("#stUnsample").onclick = async () => {
+    if (!(await ask("Remove all sample processes and calls?", "Remove", true))) return;
+    try {
+      for (const c of S.calls.filter((c) => c.sample)) { await S.db.doc("transcripts/" + c.id).delete(); await S.db.doc("calls/" + c.id).delete(); }
+      for (const p of S.processes.filter((p) => p.sample)) { await saveSop(p.id, ""); await S.db.doc("processes/" + p.id).delete(); }
+      toast("Sample data removed");
+    } catch (e) { toast(dbErr(e), true); }
+  };
+};
+const SAMPLE_SOP = `POST DELIVERY - WRONG PRODUCT RECEIVED (v1.0)
+1. Greet: "Namaskar, Snapdeal se <name> baat kar rahe hain". Confirm you are speaking to the registered customer.
+2. Verify the order: confirm order ID or suborder, product name and registered mobile number before sharing details.
+3. Probe: ask what was received versus what was ordered, and whether the package seal was intact.
+4. Apologise for the inconvenience.
+5. Return or replacement: the customer must share images of the product, packaging, invoice, a filled form and ID proof by replying to the email sent by Snapdeal.
+6. Confirm the registered email ID and ask the customer to check spam if the mail does not arrive.
+7. TAT: refund is processed within 5-7 working days after documents are verified; replacement ships within 7 working days.
+8. Payment mode: prepaid refunds go to the source account; for COD ask for refund preference (bank or Snapdeal credit).
+9. Raise the ticket with disposition "Post Delivery > Wrong Product > Documents Pending".
+10. Summarise and offer further help. Close with "Snapdeal ko call karne ke liye dhanyavaad".
+Never promise an instant refund. Never share the seller's personal details.`;
+const SAMPLE_TX = [["A", 2, "नमस्कार स्नैपडील से ईशा बात कर रही हूँ। राजेश जी से बात हो रही है?"], ["C", 7, "हाँ बात हो रही है।"], ["A", 9, "सर आपने स्नैपडील से ऑर्डर प्लेस किया था, रिटर्न रिक्वेस्ट आपने रेज़ की है। आपको डिफरेंट प्रोडक्ट रिसीव हुआ है?"], ["C", 18, "हाँ, मैंने कुछ और मंगवाया था और कुछ और आ गया। पैकेट खोला तो दूसरा आइटम था।"], ["A", 27, "सॉरी सर आपको इस वजह से परेशानी हुई। इसके लिए आपको प्रोडक्ट की इमेज, पैकेजिंग, इनवॉइस, एक फॉर्म और आईडी प्रूफ शेयर करना होगा।"], ["C", 40, "ये सब कहाँ भेजना है?"], ["A", 43, "सर हम आपको एक ईमेल भेजेंगे, उसी पर रिप्लाई करके आपको ये डॉक्युमेंट्स भेजने हैं। आपकी ईमेल आईडी बता दीजिए।"], ["C", 52, "एक मिनट, दोस्त से पूछ के बताता हूँ… rajesh.k84@example.com"], ["A", 66, "जी सर नोट कर लिया। डॉक्युमेंट्स मिलने के बाद आपकी रिक्वेस्ट आगे प्रोसेस कर दी जाएगी।"], ["C", 74, "रिफंड कब तक आएगा?"], ["A", 77, "सर डॉक्युमेंट्स शेयर होने के बाद टीम अपडेट कर देगी।"], ["C", 82, "ठीक है।"]].map(([speaker, start, text]) => ({ speaker, start, text }));
+async function loadSample() {
+  const pid = "sample" + uid().slice(-5);
+  const sc = TEMPLATE.map((r, i) => ({ id: "p" + (i + 1), section: r[0], parameter: r[1], description: r[2], max_score: r[3], fatal: r[4] === "Y", na_allowed: r[5] === "Y" }));
+  await saveSop(pid, SAMPLE_SOP);
+  await S.db.doc("processes/" + pid).set({ name: "Wrong Product Received (Sample)", lob: "IB Vernac", description: "Sample data for exploring the tool", scorecard: sc, sopFiles: [{ name: "Wrong_Product_SOP_v1.txt", chars: SAMPLE_SOP.length, at: nowStr() }], sopChars: SAMPLE_SOP.length, version: 1, sample: true, createdAt: nowStr(), updatedAt: nowStr() });
+  let seed = 11; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const advs = [["Isha", "Neha (TL)"], ["Rahul", "Neha (TL)"], ["Pooja", "Amit (TL)"], ["Sameer", "Amit (TL)"]];
+  const drv = [["Wrong Product Received", "Different item delivered", "Seller/Product"], ["Wrong Product Received", "Wrong size or colour", "Seller/Product"], ["Refund Status", "Refund timeline not shared", "Process"], ["Return Pickup", "Pickup not attempted", "Logistics"]];
+  for (let i = 0; i < 12; i++) {
+    const id = "sample" + uid().slice(-6) + i, q = [0.85, 0.62, 0.74, 0.55][i % 4];
+    const results = sc.map((p) => { const r = rnd(); const res = p.fatal ? (r < 0.95 ? "met" : "not_met") : r < q ? "met" : r < q + 0.15 ? "partial" : p.na_allowed && r > 0.94 ? "na" : "not_met";
+      const ev = SAMPLE_TX[Math.floor(r * SAMPLE_TX.length)];
+      return { param_id: p.id, result: res, score: res === "met" ? p.max_score : res === "partial" ? p.max_score / 2 : 0, observation: { met: `The advisor handled ${p.parameter.toLowerCase()} as the SOP requires.`, partial: `The advisor partly covered ${p.parameter.toLowerCase()} but missed required points.`, not_met: `The advisor did not cover ${p.parameter.toLowerCase()}.`, na: "Not applicable to this call." }[res], evidence_quote: res === "na" ? "" : ev.text.slice(0, 60), evidence_time: res === "na" ? "" : fmtT(ev.start), sop_reference: "Post Delivery > Wrong Product (v1.0)" }; });
+    const steps = [["Greet with brand and own name", "followed"], ["Verify order ID and registered mobile", i % 2 ? "not_followed" : "followed"], ["Probe what was received vs ordered", "followed"], ["Apologise", "followed"], ["Explain documents to share by email", "followed"], ["Confirm email ID", "followed"], ["Share refund or replacement TAT", "not_followed"], ["Check payment mode", "na"], ["Standard closing", i % 3 ? "not_followed" : "followed"]].map(([step, status]) => ({ step, status, note: "" }));
+    const d = drv[i % 4], s = scoreCall(sc, results, {});
+    const audit = { advisor_speaker: "A", call_summary: "The customer received a different product and raised a return request. The advisor explained the documents needed (product images, packaging, invoice, form and ID proof) and collected the email ID. When asked about the refund timeline, the advisor did not share the 5-7 working day TAT.", customer_intent: "Get a refund for a wrongly delivered product", call_driver: d[0], sub_driver: d[1], customer_behaviour: "Calm, cooperative, confirmed receiving a different item, asked about the refund timeline", advisor_behaviour: "Restated the issue, apologised, explained documents, collected email ID", advisor_strengths: ["Clear explanation of the documents required", "Polite tone throughout"], advisor_gaps: ["Did not share the refund TAT when asked", "Did not verify the order ID or registered mobile", "Missed the standard closing"].slice(0, 1 + (i % 3)), coaching_tips: ["When asked about refund timing, quote the SOP TAT: 5-7 working days after verification.", "Verify the suborder ID and registered mobile before discussing order details.", "End every call with the standard closing line."], customer_sentiment_start: "neutral", customer_sentiment_end: ["neutral", "positive", "negative"][i % 3], resolution_status: ["partially_resolved", "resolved", "unresolved"][i % 3], root_cause_category: d[2], root_cause_detail: d[2] === "Seller/Product" ? "Seller shipped a different SKU" : d[2] === "Logistics" ? "Pickup agent did not attempt" : "Customer not told the refund timeline", repeat_call_risk: ["high", "medium", "low"][i % 3], compliance_flags: i % 4 === 0 ? ["Refund timeline not shared, likely repeat call"] : [], parameters: results, sop_steps: steps, scorecard: sc, processVersion: 1 };
+    const reviewed = i % 3 === 0;
+    const ov = reviewed && i % 2 === 0 ? { p2: { result: results[1].result === "met" ? "not_met" : "met", score: 0, comment: "Corrected after listening to the call" } } : {};
+    const fs = scoreCall(sc, results, ov);
+    const day = String(1 + (i % 9)).padStart(2, "0");
+    await S.db.doc("transcripts/" + id).set({ turns: SAMPLE_TX });
+    await S.db.doc("calls/" + id).set({ callId: String(788202835000 + i * 37), processId: pid, advisor: advs[i % 4][0], teamLead: advs[i % 4][1], caseId: "CS" + (4410 + i), suborder: String(6624000 + i * 11), callDate: `2026-10-${day} ${10 + (i % 8)}:${String((i * 7) % 60).padStart(2, "0")}`, status: reviewed ? "Reviewed" : "Pending", createdAt: `2026-10-${day} 18:${String(i).padStart(2, "0")}`, turns: SAMPLE_TX.length, duration: 82, advisorSpeaker: "A", audit, overrides: ov, aiScore: s.score, finalScore: fs.score, fatal: fs.fatal.length > 0, sopCompliance: sopCompliance(steps), auditedAt: nowStr(), reviewer: reviewed ? "QA Team" : "", reviewComments: reviewed ? "Calibrated with the AI audit" : "", reviewedAt: reviewed ? nowStr() : "", error: "", sample: true });
+  }
+}
+
+boot();
+</script>
